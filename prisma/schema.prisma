@@ -1,0 +1,197 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─── USERS ───────────────────────────────────────────────────────────────────
+
+model User {
+  id                 Int       @id @default(autoincrement())
+  pseudo             String    @unique
+  email              String?   @unique
+  passwordHash       String    @map("password_hash")
+  isAdmin            Boolean   @default(false) @map("is_admin")
+  isBanned           Boolean   @default(false) @map("is_banned")
+  resetToken         String?   @map("reset_token")
+  resetTokenExpiry   DateTime? @map("reset_token_expiry")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  // Relations
+  ownedTables        Table[]          @relation("TableOwner")
+  registrations      Registration[]
+  signalements       Signalement[]
+  urgentResponses    UrgentResponse[]
+
+  @@map("users")
+}
+
+// ─── SALLES ──────────────────────────────────────────────────────────────────
+
+model Salle {
+  id        Int     @id @default(autoincrement())
+  nom       String
+  lieu      String?
+  capacite  Int?
+
+  plagesBloquees PlageBloquee[]
+  tables         Table[]
+
+  @@map("salles")
+}
+
+model PlageBloquee {
+  id      Int      @id @default(autoincrement())
+  salleId Int      @map("salle_id")
+  debut   DateTime
+  fin     DateTime
+  motif   String?
+
+  salle Salle @relation(fields: [salleId], references: [id], onDelete: Cascade)
+
+  @@map("salles_plages_bloquees")
+}
+
+// ─── LABELS ──────────────────────────────────────────────────────────────────
+
+model Label {
+  id       Int     @id @default(autoincrement())
+  nom      String  @unique
+  couleur  String  // hex color ex: "#FF5733"
+  isSystem Boolean @default(false) @map("is_system") // urgent, etc.
+
+  tables TableLabel[]
+
+  @@map("labels")
+}
+
+model TableLabel {
+  tableId Int @map("table_id")
+  labelId Int @map("label_id")
+
+  table Table @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([tableId, labelId])
+  @@map("tables_labels")
+}
+
+// ─── TABLES (PARTIES) ────────────────────────────────────────────────────────
+
+enum TableStatut {
+  open
+  full
+  urgent
+  canceled
+  finished
+}
+
+model Table {
+  id             Int         @id @default(autoincrement())
+  titre          String
+  description    String
+  systemeJeu     String      @map("systeme_jeu")
+  ownerId        Int         @map("owner_id")
+  salleId        Int?        @map("salle_id")
+  startDatetime  DateTime    @map("start_datetime")
+  endDatetime    DateTime    @map("end_datetime")
+  maxPlayers     Int         @map("max_players")
+  reservedByHost Int @default(0) @map("reserved_by_host")
+  adminPlaces    Int @default(2) @map("admin_places")
+  statut         TableStatut @default(open)
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  owner           User           @relation("TableOwner", fields: [ownerId], references: [id])
+  salle           Salle?         @relation(fields: [salleId], references: [id])
+  registrations   Registration[]
+  labels          TableLabel[]
+  signalements    Signalement[]
+  urgentResponses UrgentResponse[]
+
+  @@map("tables")
+}
+
+// ─── REGISTRATIONS ───────────────────────────────────────────────────────────
+
+enum RegistrationStatut {
+  confirmed
+  waiting
+  canceled
+}
+
+model Registration {
+  id           Int                @id @default(autoincrement())
+  userId       Int                @map("user_id")
+  tableId      Int                @map("table_id")
+  statut       RegistrationStatut @default(confirmed)
+  registeredAt DateTime           @default(now()) @map("registered_at")
+
+  user  User  @relation(fields: [userId], references: [id])
+  table Table @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tableId])
+  @@map("registrations")
+}
+
+// ─── URGENT RESPONSES ────────────────────────────────────────────────────────
+
+enum UrgentReponse {
+  pending
+  yes
+  no
+}
+
+model UrgentResponse {
+  id          Int           @id @default(autoincrement())
+  tableId     Int           @map("table_id")
+  userId      Int           @map("user_id")
+  reponse     UrgentReponse @default(pending)
+  notifiedAt  DateTime      @default(now()) @map("notified_at")
+  respondedAt DateTime?     @map("responded_at")
+
+  table Table @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id])
+
+  @@unique([tableId, userId])
+  @@map("urgent_responses")
+}
+
+// ─── SIGNALEMENTS ────────────────────────────────────────────────────────────
+
+enum SignalementType {
+  probleme
+  demande
+  info
+  bug
+}
+
+enum SignalementStatut {
+  nouveau
+  lu
+  traite
+}
+
+model Signalement {
+  id            Int               @id @default(autoincrement())
+  userId        Int               @map("user_id")
+  tableId       Int?              @map("table_id")
+  type          SignalementType
+  message       String
+  statut        SignalementStatut  @default(nouveau)
+  reponseAdmin  String?           @map("reponse_admin")
+  createdAt     DateTime          @default(now()) @map("created_at")
+  updatedAt     DateTime          @updatedAt @map("updated_at")
+
+  user  User   @relation(fields: [userId], references: [id])
+  table Table? @relation(fields: [tableId], references: [id])
+
+  @@map("signalements")
+}
