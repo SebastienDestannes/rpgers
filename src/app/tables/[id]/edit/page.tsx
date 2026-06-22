@@ -26,9 +26,31 @@ export default async function EditTablePage({
         },
       },
     }),
-    prisma.label.findMany({ orderBy: { nom: 'asc' } }),
+    prisma.label.findMany({
+      where: {
+        isSystem: false,
+        // On masque les labels adultes aux utilisateurs non-majeurs
+        ...(session?.isAdult ? {} : { isAdult: false }),
+      },
+      orderBy: { nom: 'asc' },
+      include: {
+        conflictsAsA: { select: { id: true, labelIdB: true } },
+        conflictsAsB: { select: { id: true, labelIdA: true } },
+      },
+    }),
     prisma.salle.findMany({ orderBy: { nom: 'asc' } }),
   ])
+
+  const labelsAvecConflits = labels.map(l => ({
+    id: l.id,
+    nom: l.nom,
+    couleur: l.couleur,
+    isSystem: l.isSystem,
+    conflictsWith: [
+      ...l.conflictsAsA.map(c => c.labelIdB),
+      ...l.conflictsAsB.map(c => c.labelIdA),
+    ],
+  }))
 
   if (!table) notFound()
 
@@ -52,11 +74,11 @@ export default async function EditTablePage({
           startDatetime: table.startDatetime.toISOString(),
           endDatetime: table.endDatetime.toISOString(),
           maxPlayers: table.maxPlayers,
-          reservedByHost: table.reservedByHost,
+          reservedByAdmin: table.reservedByAdmin,
           labelIds: table.labels.map((l: { labelId: any }) => l.labelId),
           salleId: table.salleId,
         }}
-        labels={labels}
+        labels={labelsAvecConflits}
         salles={salles}
         isAdmin={session.isAdmin}
         isOwner={table.ownerId === session.userId}

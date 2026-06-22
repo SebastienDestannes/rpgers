@@ -10,7 +10,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <>
-      <Navbar pseudo={session.pseudo} isAdmin={true} />
+      <Navbar pseudo={session.pseudo} isAdmin={session.isAdmin} isAdult={session.isAdult} />
       <main>
         <div className="container" style={{ paddingTop: '1.5rem' }}>
           <div className="admin-grid">

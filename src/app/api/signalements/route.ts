@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 const createSchema = z.object({
   type: z.enum(['probleme', 'demande', 'info', 'bug']),
   message: z.string().min(1).max(2000),
-  tableId: z.number().optional(),
+  salleId: z.number().optional(), // anciennement tableId
 })
 
 export async function POST(req: NextRequest) {
@@ -24,29 +24,45 @@ export async function POST(req: NextRequest) {
         userId: session.userId,
         type: body.type,
         message: body.message,
-        tableId: body.tableId ?? null,
+        salleId: body.salleId ?? null, // anciennement tableId
       },
     })
 
     return NextResponse.json(signalement, { status: 201 })
   } catch (e) {
     if (e instanceof z.ZodError) return NextResponse.json({ error: e.errors[0].message }, { status: 400 })
-    return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
+    return NextResponse.json({ error: 'Erreur serveur - POST signalements' }, { status: 500 })
   }
 }
 
-// GET — admin seulement
 export async function GET() {
   const session = await getSession()
-  if (!session?.isAdmin) return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
+  if (!session) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 })
 
   const signalements = await prisma.signalement.findMany({
-    include: {
-      user: { select: { id: true, pseudo: true } },
-      table: { select: { id: true, titre: true } },
+    where: { userId: session.userId },
+    orderBy: { createdAt: 'desc' },
+    select: {
+      id: true,
+      type: true,
+      message: true,
+      statut: true,
+      reponseAdmin: true,
+      createdAt: true,
+      // La relation est directe maintenant : Signalement -> Salle
+      salle: {
+        select: { nom: true },
+      },
     },
-    orderBy: [{ statut: 'asc' }, { createdAt: 'desc' }],
   })
 
-  return NextResponse.json(signalements)
+  return NextResponse.json(signalements.map(s => ({
+    id: s.id,
+    type: s.type,
+    message: s.message,
+    statut: s.statut,
+    reponseAdmin: s.reponseAdmin,
+    createdAt: s.createdAt.toISOString(),
+    salleNom: s.salle?.nom ?? null, // plus de double niveau table.salle
+  })))
 }

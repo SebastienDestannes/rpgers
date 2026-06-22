@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import PasswordToggle from "@/components/PasswordToggle";
+import { containsBadWord } from '@/lib/business/badWord';
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -14,6 +15,7 @@ export default function RegisterPage() {
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [isAdult, setIsAdult] = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -22,12 +24,19 @@ export default function RegisterPage() {
     if (password !== confirm) { setError('Les mots de passe ne correspondent pas.'); return }
     if (password.length < 6) { setError('Mot de passe trop court (min 6 caractères).'); return }
 
+    // Vérification du pseudo : on cherche un mot interdit (avec tolérance au l33t speak)
+    const motTrouve = containsBadWord(pseudo, true)
+    if (motTrouve) {
+      setError(`Ton pseudo contient un mot interdit : "${motTrouve}"`)
+      return
+    }
+
     setLoading(true)
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pseudo, email: email || undefined, password }),
+        body: JSON.stringify({ pseudo, email: email || undefined, password, isAdult }),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -81,22 +90,36 @@ export default function RegisterPage() {
             <span className="form-hint">Non obligatoire, jamais utilisé pour les connexions</span>
           </div>
 
-            <PasswordToggle
-                id="password"
-                value={password}
-                autoComplete="new-password"
-                onChange={e => setPassword(e.target.value)}
-            >
-                Mot de passe <span style={{color: 'var(--red-light)'}}>*</span>
-            </PasswordToggle>
-            <PasswordToggle
-                id="confirm"
-                value={confirm}
-                autoComplete="new-password"
-                onChange={e => setConfirm(e.target.value)}
-                >
-                Confirmer le mot de passe <span style={{ color: 'var(--red-light)' }}>*</span>
-            </PasswordToggle>
+          <PasswordToggle
+            id="password"
+            value={password}
+            autoComplete="new-password"
+            onChange={e => setPassword(e.target.value)}
+          >
+            Mot de passe <span style={{ color: 'var(--red-light)' }}>*</span>
+          </PasswordToggle>
+          <PasswordToggle
+            id="confirm"
+            value={confirm}
+            autoComplete="new-password"
+            onChange={e => setConfirm(e.target.value)}
+          >
+            Confirmer le mot de passe <span style={{ color: 'var(--red-light)' }}>*</span>
+          </PasswordToggle>
+
+          {/* Case à cocher : déclaration de majorité */}
+          <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '0.75rem' }}>
+            <input
+              id="isAdult"
+              type="checkbox"
+              checked={isAdult}
+              onChange={e => setIsAdult(e.target.checked)}
+              style={{ width: 'auto', cursor: 'pointer' }}
+            />
+            <label htmlFor="isAdult" style={{ margin: 0, cursor: 'pointer', fontWeight: 'normal' }}>
+              Je suis majeur·e (18 ans ou plus)
+            </label>
+          </div>
 
           {error && <p className="form-error mb-2">{error}</p>}
 

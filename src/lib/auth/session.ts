@@ -12,6 +12,7 @@ const EXPIRES_IN = '7d'
 export interface SessionPayload {
   userId: number
   pseudo: string
+  isAdult: boolean
   isAdmin: boolean
   isBanned: boolean
 }

@@ -46,9 +46,17 @@ export async function assignerSalleAuto(
   start: Date,
   end: Date,
   ownerId: number,
+  maxPlayer: number,
   excludeTableId?: number
-): Promise<number | null> {
-  const toutes = await prisma.salle.findMany({ orderBy: { capacite: 'asc' } })
+): Promise<{ salleId: number | null; reason?: 'no_room_large_enough' | 'all_occupied' }> {
+  const sallesAssezGrandes = await prisma.salle.findMany({
+    where: { capacite: { gte: maxPlayer } },
+    orderBy: { capacite: 'asc' },
+  })
+
+  if (sallesAssezGrandes.length === 0) {
+    return { salleId: null, reason: 'no_room_large_enough' }
+  }
 
   // 1. Cherche une table contiguë du même MJ pour la continuité de salle
   const tableContigueAvant = await prisma.table.findFirst({
@@ -74,18 +82,21 @@ export async function assignerSalleAuto(
   const sallePreferee =
     tableContigueAvant?.salleId ?? tableContigueApres?.salleId ?? null
 
-  // 2. Essaie la salle préférée en premier
+  // 2. Essaie la salle préférée si elle est assez grande
   if (sallePreferee) {
-    const dispo = await isSalleDisponible(sallePreferee, start, end, excludeTableId)
-    if (dispo) return sallePreferee
+    const assezGrande = sallesAssezGrandes.some(s => s.id === sallePreferee)
+    if (assezGrande) {
+      const dispo = await isSalleDisponible(sallePreferee, start, end, excludeTableId)
+      if (dispo) return { salleId: sallePreferee }
+    }
   }
 
-  // 3. Cherche la première salle dispo (la plus petite capacité d'abord)
-  for (const salle of toutes) {
-    if (salle.id === sallePreferee) continue // déjà testée
+  // 3. Cherche la première salle dispo (la plus petite capacité suffisante d'abord)
+  for (const salle of sallesAssezGrandes) {
+    if (salle.id === sallePreferee) continue
     const dispo = await isSalleDisponible(salle.id, start, end, excludeTableId)
-    if (dispo) return salle.id
+    if (dispo) return { salleId: salle.id }
   }
 
-  return null
+  return { salleId: null, reason: 'all_occupied' }
 }

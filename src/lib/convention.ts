@@ -8,10 +8,24 @@ export const convention = {
 }
 
 /**
- * Vérifie qu'un créneau [debut, fin] est entièrement dans les bornes de la convention.
+ * Vérifie le debut est entièrement dans les bornes de la convention.
  */
-export function isInConvention(debut: Date, fin: Date): boolean {
-  return debut >= convention.start && fin <= convention.end && debut < fin
+export function isNotBeforeConvention(debut: Date): boolean {
+  return debut >= convention.start
+}
+
+/**
+ * Vérifie la fin est entièrement dans les bornes de la convention.
+ */
+export function isNotAfterConvention(fin: Date): boolean {
+  return fin <= convention.end
+}
+
+/**
+ * Vérifie que le début n'est pas après la fin de la partie.
+ */
+export function isNotATimeTravel(debut: Date, fin: Date): boolean {
+  return debut < fin
 }
 
 /**

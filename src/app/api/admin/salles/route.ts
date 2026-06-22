@@ -21,6 +21,6 @@ export async function POST(req: NextRequest) {
     const salle = await prisma.salle.create({ data: body })
     return NextResponse.json(salle, { status: 201 })
   } catch {
-    return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
+    return NextResponse.json({ error: 'Erreur serveur - POST salles' }, { status: 500 })
   }
 }

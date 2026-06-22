@@ -13,21 +13,22 @@ datasource db {
 // ─── USERS ───────────────────────────────────────────────────────────────────
 
 model User {
-  id                 Int       @id @default(autoincrement())
-  pseudo             String    @unique
-  email              String?   @unique
-  passwordHash       String    @map("password_hash")
-  isAdmin            Boolean   @default(false) @map("is_admin")
-  isBanned           Boolean   @default(false) @map("is_banned")
-  resetToken         String?   @map("reset_token")
-  resetTokenExpiry   DateTime? @map("reset_token_expiry")
-  createdAt          DateTime  @default(now()) @map("created_at")
+  id               Int       @id @default(autoincrement())
+  pseudo           String    @unique
+  email            String?   @unique
+  passwordHash     String    @map("password_hash")
+  isAdult          Boolean   @default(false) @map("is_adult")
+  isAdmin          Boolean   @default(false) @map("is_admin")
+  isBanned         Boolean   @default(false) @map("is_banned")
+  resetToken       String?   @map("reset_token")
+  resetTokenExpiry DateTime? @map("reset_token_expiry")
+  createdAt        DateTime  @default(now()) @map("created_at")
 
   // Relations
-  ownedTables        Table[]          @relation("TableOwner")
-  registrations      Registration[]
-  signalements       Signalement[]
-  urgentResponses    UrgentResponse[]
+  ownedTables     Table[]          @relation("TableOwner")
+  registrations   Registration[]
+  signalements    Signalement[]
+  urgentResponses UrgentResponse[]
 
   @@map("users")
 }
@@ -35,13 +36,14 @@ model User {
 // ─── SALLES ──────────────────────────────────────────────────────────────────
 
 model Salle {
-  id        Int     @id @default(autoincrement())
-  nom       String
-  lieu      String?
-  capacite  Int?
+  id       Int     @id @default(autoincrement())
+  nom      String
+  lieu     String?
+  capacite Int?
 
   plagesBloquees PlageBloquee[]
   tables         Table[]
+  signalements   Signalement[]
 
   @@map("salles")
 }
@@ -63,10 +65,14 @@ model PlageBloquee {
 model Label {
   id       Int     @id @default(autoincrement())
   nom      String  @unique
-  couleur  String  // hex color ex: "#FF5733"
+  couleur  String // hex color ex: "#FF5733"
   isSystem Boolean @default(false) @map("is_system") // urgent, etc.
+  isAdult  Boolean @default(false) @map("is_adult")  // ce label contient du contenu adulte
 
   tables TableLabel[]
+
+  conflictsAsA LabelConflict[] @relation("ConflictA")
+  conflictsAsB LabelConflict[] @relation("ConflictB")
 
   @@map("labels")
 }
@@ -82,6 +88,22 @@ model TableLabel {
   @@map("tables_labels")
 }
 
+model LabelConflict {
+  id       Int @id @default(autoincrement())
+
+  // Les deux labels en conflit
+  labelIdA Int @map("label_id_a")
+  labelIdB Int @map("label_id_b")
+
+  // Relations vers le modèle Label
+  labelA Label @relation("ConflictA", fields: [labelIdA], references: [id], onDelete: Cascade)
+  labelB Label @relation("ConflictB", fields: [labelIdB], references: [id], onDelete: Cascade)
+
+  // Empêche les doublons (ex: A↔B ne peut exister qu'une fois)
+  @@unique([labelIdA, labelIdB])
+  @@map("label_conflicts")
+}
+
 // ─── TABLES (PARTIES) ────────────────────────────────────────────────────────
 
 enum TableStatut {
@@ -93,27 +115,26 @@ enum TableStatut {
 }
 
 model Table {
-  id             Int         @id @default(autoincrement())
-  titre          String
-  description    String
-  systemeJeu     String      @map("systeme_jeu")
-  ownerId        Int         @map("owner_id")
-  salleId        Int?        @map("salle_id")
-  startDatetime  DateTime    @map("start_datetime")
-  endDatetime    DateTime    @map("end_datetime")
-  maxPlayers     Int         @map("max_players")
-  reservedByHost Int @default(0) @map("reserved_by_host")
-  adminPlaces    Int @default(2) @map("admin_places")
-  statut         TableStatut @default(open)
-  createdAt      DateTime    @default(now()) @map("created_at")
-  updatedAt      DateTime    @updatedAt @map("updated_at")
+  id              Int         @id @default(autoincrement())
+  titre           String
+  description     String
+  systemeJeu      String      @map("systeme_jeu")
+  ownerId         Int         @map("owner_id")
+  salleId         Int?        @map("salle_id")
+  startDatetime   DateTime    @map("start_datetime")
+  endDatetime     DateTime    @map("end_datetime")
+  maxPlayers      Int         @map("max_players")
+  reservedByAdmin Int         @default(0) @map("reserved_by_admin")
+  adminPlaces     Int         @default(2) @map("admin_places")
+  statut          TableStatut @default(open)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
 
   // Relations
-  owner           User           @relation("TableOwner", fields: [ownerId], references: [id])
-  salle           Salle?         @relation(fields: [salleId], references: [id])
+  owner           User             @relation("TableOwner", fields: [ownerId], references: [id])
+  salle           Salle?           @relation(fields: [salleId], references: [id])
   registrations   Registration[]
   labels          TableLabel[]
-  signalements    Signalement[]
   urgentResponses UrgentResponse[]
 
   @@map("tables")
@@ -180,18 +201,18 @@ enum SignalementStatut {
 }
 
 model Signalement {
-  id            Int               @id @default(autoincrement())
-  userId        Int               @map("user_id")
-  tableId       Int?              @map("table_id")
-  type          SignalementType
-  message       String
-  statut        SignalementStatut  @default(nouveau)
-  reponseAdmin  String?           @map("reponse_admin")
-  createdAt     DateTime          @default(now()) @map("created_at")
-  updatedAt     DateTime          @updatedAt @map("updated_at")
+  id           Int               @id @default(autoincrement())
+  userId       Int               @map("user_id")
+  salleId      Int?              @map("salle_id")
+  salle        Salle?            @relation(fields: [salleId], references: [id], onDelete: SetNull)
+  type         SignalementType
+  message      String
+  statut       SignalementStatut @default(nouveau)
+  reponseAdmin String?           @map("reponse_admin")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
 
   user  User   @relation(fields: [userId], references: [id])
-  table Table? @relation(fields: [tableId], references: [id])
 
   @@map("signalements")
 }

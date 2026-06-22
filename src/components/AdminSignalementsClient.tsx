@@ -1,5 +1,5 @@
-'use client'
 // src/components/AdminSignalementsClient.tsx
+'use client'
 
 import { useState } from 'react'
 import { formatInTimeZone } from 'date-fns-tz'
@@ -14,7 +14,7 @@ interface Signalement {
   reponseAdmin: string | null
   createdAt: string
   user: { id: number; pseudo: string }
-  table: { id: number; titre: string } | null
+  salle: { id: number; nom: string } | null  // anciennement table: { id; titre }
 }
 
 const typeLabels: Record<string, string> = {
@@ -55,7 +55,7 @@ export default function AdminSignalementsClient({ signalements: initial }: { sig
             <tr>
               <th>Type</th>
               <th>De</th>
-              <th>Table</th>
+              <th>Salle</th>
               <th>Date</th>
               <th>Statut</th>
             </tr>
@@ -69,7 +69,7 @@ export default function AdminSignalementsClient({ signalements: initial }: { sig
               >
                 <td>{typeLabels[s.type]}</td>
                 <td>{s.user.pseudo}</td>
-                <td>{s.table ? <Link href={`/tables/${s.table.id}`} onClick={e => e.stopPropagation()}>{s.table.titre.slice(0, 20)}</Link> : '—'}</td>
+                <td>{s.salle ? <Link href={`/admin/salles/${s.salle.id}`} onClick={e => e.stopPropagation()}>{s.salle.nom.slice(0, 20)}</Link> : '—'}</td>
                 <td className="text-muted" style={{ fontSize: '.8rem' }}>
                   {formatInTimeZone(new Date(s.createdAt), 'Europe/Paris', 'dd/MM HH:mm', { locale: fr })}
                 </td>
@@ -95,8 +95,8 @@ export default function AdminSignalementsClient({ signalements: initial }: { sig
               <div style={{ fontFamily: 'var(--font-display)', fontSize: '.8rem', color: 'var(--text-muted)', marginBottom: '.25rem' }}>
                 {typeLabels[selected.type]} — {selected.user.pseudo}
               </div>
-              {selected.table && (
-                <div style={{ fontSize: '.85rem', color: 'var(--text-muted)' }}>Table : {selected.table.titre}</div>
+              {selected.salle && (
+                <div style={{ fontSize: '.85rem', color: 'var(--text-muted)' }}>Salle : {selected.salle.nom}</div>
               )}
             </div>
             <button className="btn btn-ghost btn-sm" onClick={() => setSelected(null)}>✕</button>
@@ -107,28 +107,30 @@ export default function AdminSignalementsClient({ signalements: initial }: { sig
           </div>
 
           <div className="form-group" style={{ marginBottom: 0 }}>
-            <label>Réponse (optionnelle)</label>
+            <label>Réponse (l'utilisateur peut voir la reponse)</label>
             <textarea
               value={reponse}
               onChange={e => setReponse(e.target.value)}
-              placeholder="Réponse visible dans les futures versions…"
+              placeholder="Réponse visible par l'utilisateur"
               style={{ minHeight: '80px' }}
             />
           </div>
 
           <div className="flex gap-1 flex-wrap">
-            {selected.statut !== 'lu' && (
+            {selected.statut !== 'lu' && selected.statut !== 'traite' && (
               <button className="btn btn-ghost btn-sm" onClick={() => updateStatut(selected.id, 'lu')} disabled={loading}>
                 Marquer lu
               </button>
             )}
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={() => updateStatut(selected.id, 'traite', reponse || undefined)}
-              disabled={loading}
-            >
-              {loading ? '…' : 'Marquer traité'}
-            </button>
+            {selected.statut === 'lu' && (
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={() => updateStatut(selected.id, 'traite', reponse || undefined)}
+                disabled={loading}
+              >
+                {loading ? '…' : 'Marquer traité'}
+              </button>
+            )}
           </div>
         </div>
       )}

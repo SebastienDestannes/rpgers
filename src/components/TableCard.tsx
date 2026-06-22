@@ -1,5 +1,5 @@
-'use client'
 // src/components/TableCard.tsx
+'use client'
 
 import Link from 'next/link'
 import clsx from 'clsx'
@@ -18,7 +18,7 @@ interface TableCardProps {
     startDatetime: string | Date
     endDatetime: string | Date
     maxPlayers: number
-    reservedByHost: number
+    reservedByAdmin: number
     adminPlaces: number
     owner: { id: number; pseudo: string }
     salle: { nom: string; lieu?: string | null } | null
@@ -28,31 +28,25 @@ interface TableCardProps {
   }
   isRegistered: boolean
   currentUserId?: number
+  // Supprime isUrgent des props
 }
 
 export default function TableCard({ table, isRegistered, currentUserId }: TableCardProps) {
   const confirmed = table._count.registrations
-  const waiting = table.registrations.filter(r => r.statut === 'waiting').length
   const pct = Math.min((confirmed / table.maxPlayers) * 100, 100)
   const isUrgent = table.statut === 'urgent'
   const isFull = table.statut === 'full'
   const isOwner = currentUserId === table.owner.id
+  const terminee = table.statut === 'finished'
+
+  const maintenant = new Date()
+
+  const aCommence = !terminee && new Date(table.startDatetime) < maintenant
 
   const start = new Date(table.startDatetime)
   const end = new Date(table.endDatetime)
 
-  const [sameDay, setSameDay] = useState(false)
-  useEffect(() => {
-    const now = new Date()
-    setSameDay(
-      now.getFullYear() === start.getFullYear() &&
-      now.getMonth() === start.getMonth() &&
-      now.getDate() === start.getDate()
-    )
-  }, [start])
-
   // Durée
-
   const durationMs = end.getTime() - start.getTime()
   const durationH = Math.floor(durationMs / 3600000)
   const durationMin = Math.floor((durationMs % 3600000) / 60000)
@@ -60,10 +54,12 @@ export default function TableCard({ table, isRegistered, currentUserId }: TableC
 
   function statusBadge() {
     if (isUrgent) return <span className="badge badge-urgent">🚨 Urgent</span>
-    if (isFull && waiting === 0) return <span className="badge badge-full">Complet</span>
-    if (isFull && waiting < 3) return <span className="badge badge-waiting">Liste d&apos;attente</span>
-    if (!sameDay && confirmed >= table.maxPlayers - table.reservedByHost - table.adminPlaces)
-      return <span className="badge badge-waiting">Places admin</span>
+    if (isFull) return <span className="badge badge-full">Complet</span>
+    if (aCommence) return <span className="badge badge-full">Commencée</span>
+    if (terminee) return <span className="badge badge-full">Terminée</span>
+
+    if (confirmed >= table.maxPlayers - table.reservedByAdmin - table.adminPlaces)
+      return <span className="badge badge-admin">Places Tente JDR</span>
     return <span className="badge badge-open">Ouvert</span>
   }
 
@@ -80,7 +76,7 @@ export default function TableCard({ table, isRegistered, currentUserId }: TableC
           <span>👤 MJ : {table.owner.pseudo}</span>
           {table.salle && <span>📍 {table.salle.nom}</span>}
           <span>
-            {'Départ : '}
+            {'Début : '}
             {formatInTimeZone(start, 'Europe/Paris', 'EEE dd MMM HH:mm', { locale: fr })}
           </span>
           <span>
@@ -113,7 +109,6 @@ export default function TableCard({ table, isRegistered, currentUserId }: TableC
           <div className="players-bar" style={{ flex: 1, marginRight: '1rem' }}>
             <div className="flex justify-between text-sm text-muted" style={{ marginBottom: '.3rem' }}>
               <span>{confirmed} / {table.maxPlayers} joueurs</span>
-              {waiting > 0 && <span>{waiting} en attente</span>}
             </div>
             <div className="players-bar-track">
               <div

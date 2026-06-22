@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import prisma from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
+import { cancelAllRegistrationsForUser } from '@/lib/business/registrations'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,11 +20,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Tu ne peux pas te bannir toi-même' }, { status: 400 })
   }
 
+  // on banni le user
   try {
     const { banned } = schema.parse(await req.json())
+    // on passe le statut isBanned a true.
     await prisma.user.update({ where: { id: userId }, data: { isBanned: banned } })
+    // lors du bannissement on le vire de toutes ses tables.
+    if (banned === true) {
+      await cancelAllRegistrationsForUser(userId)
+    }
     return NextResponse.json({ success: true })
-  } catch {
-    return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Erreur inconnue'
+    return NextResponse.json({ error: message }, { status: 500 })
   }
 }

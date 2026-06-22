@@ -4,6 +4,14 @@
 import prisma from '@/lib/db/prisma'
 import { RegistrationStatut } from '@prisma/client'
 
+type ConflictingTable = {
+  id: number
+  titre: string
+  startDatetime: Date,
+  endDatetime: Date,
+  playerOrOwner: string, // player = 0, owner = 1
+}
+
 /**
  * Vérifie si deux créneaux se chevauchent (overlap strict).
  */
@@ -14,26 +22,21 @@ export function overlaps(
   return aStart < bEnd && aEnd > bStart
 }
 
-export type OverlapCheck = {
-  hasConfirmedOverlap: boolean
-  waitingOverlaps: Array<{ registrationId: number; tableId: number; tableTitre: string }>
-}
-
 /**
  * Vérifie les chevauchements pour un utilisateur sur un créneau donné.
- * Retourne les conflits confirmed (bloquants) et waiting (avertissement).
+ * Retourne les conflits.
  */
 export async function checkUserOverlaps(
   userId: number,
   startDatetime: Date,
   endDatetime: Date,
   excludeTableId?: number
-): Promise<OverlapCheck> {
+): Promise<ConflictingTable | null> {
   // Toutes les inscriptions actives de l'utilisateur
   const registrations = await prisma.registration.findMany({
     where: {
       userId,
-      statut: { in: ['confirmed', 'waiting'] },
+      statut: 'confirmed',
       table: { NOT: { id: excludeTableId } },
     },
     include: { table: { select: { id: true, titre: true, startDatetime: true, endDatetime: true } } },
@@ -50,30 +53,24 @@ export async function checkUserOverlaps(
   })
 
   let hasConfirmedOverlap = false
-  const waitingOverlaps: OverlapCheck['waitingOverlaps'] = []
+
+  // Pas d'inscriptions ni de tables en owner → pas de conflit possible
+  if (registrations.length === 0 && ownedTables.length === 0) return null
 
   // Check inscriptions
   for (const reg of registrations) {
-    if (!overlaps(startDatetime, endDatetime, reg.table.startDatetime, reg.table.endDatetime)) continue
-    if (reg.statut === 'confirmed') {
-      hasConfirmedOverlap = true
-    } else {
-      waitingOverlaps.push({
-        registrationId: reg.id,
-        tableId: reg.table.id,
-        tableTitre: reg.table.titre,
-      })
+    if (overlaps(startDatetime, endDatetime, reg.table.startDatetime, reg.table.endDatetime)) {
+      return { id: reg.table.id, titre: reg.table.titre, startDatetime: reg.table.startDatetime, endDatetime: reg.table.endDatetime, playerOrOwner: "player"}
     }
   }
 
   // Check tables en owner (toujours bloquant)
   for (const t of ownedTables) {
     if (overlaps(startDatetime, endDatetime, t.startDatetime, t.endDatetime)) {
-      hasConfirmedOverlap = true
+      return { id: t.id, titre: t.titre, startDatetime: t.startDatetime, endDatetime: t.endDatetime, playerOrOwner: "owner"}
     }
   }
-
-  return { hasConfirmedOverlap, waitingOverlaps }
+  return null;
 }
 
 /**
@@ -82,9 +79,8 @@ export async function checkUserOverlaps(
  */
 export function resolveRegistrationStatut(
   confirmedCount: number,
-  waitingCount: number,
   maxPlayers: number,
-  reservedByHost: number,
+  reservedByAdmin: number,
   adminPlaces: number,
   startDatetime: Date
 ): RegistrationStatut | null {
@@ -93,35 +89,11 @@ export function resolveRegistrationStatut(
   const adminSlotsOpen = now >= oneHourBefore
 
   const availableSlots = adminSlotsOpen
-    ? maxPlayers - reservedByHost
-    : maxPlayers - reservedByHost - adminPlaces
+    ? maxPlayers - reservedByAdmin
+    : maxPlayers - reservedByAdmin - adminPlaces
 
   if (confirmedCount < availableSlots) return 'confirmed'
-  if (waitingCount < 3) return 'waiting'
   return null
-}
-
-/**
- * Promeut le premier joueur en waiting vers confirmed si une place se libère.
- */
-export async function promoteFirstWaiting(tableId: number) {
-  const nextWaiting = await prisma.registration.findFirst({
-    where: { tableId, statut: 'waiting' },
-    orderBy: { registeredAt: 'asc' },
-  })
-
-  if (!nextWaiting) return null
-
-  const updated = await prisma.registration.update({
-    where: { id: nextWaiting.id },
-    data: { statut: 'confirmed' },
-    include: { user: { select: { pseudo: true } } },
-  })
-
-  // Recalcule le statut de la table
-  await syncTableStatut(tableId)
-
-  return updated
 }
 
 /**
@@ -142,4 +114,91 @@ export async function syncTableStatut(tableId: number) {
   }
 
   await prisma.table.update({ where: { id: tableId }, data: { statut: newStatut } })
+}
+
+/**
+ * Recherche toutes les tables d'un user et le désinscrit de toutes ces tables. (sert en cas de bannissement)
+ * Il faut gérer les tables où iel est joueureuse et celles ou iel est MJ (owner).
+ */
+export async function cancelAllRegistrationsForUser(userId: number): Promise<void> {
+  // On commence par le désisncrire des tables où iel est joueureuse :
+  const registrations = await prisma.registration.findMany({
+    where: { userId, statut: 'confirmed', table: { statut: { notIn: ['canceled', 'finished'] } } },
+    select: { tableId: true }, // on n'a besoin que de l'id
+  })
+
+  const registrationTableIds = registrations.map(r => r.tableId)
+  // si il est inscrit a des tables on le cancel
+  if (registrationTableIds.length > 0) {
+    // On update les inscriptions en canceled
+    try {
+      await prisma.registration.updateMany({
+        where: { userId, statut: 'confirmed' },
+        data: { statut: 'canceled' },
+      })
+    }
+    catch {
+      throw new Error ("cancelAllRegistrationsForUser - erreur de updateMany des tables ou le joueur ban est user")
+    }
+
+    // On synchronise les tablées pour les mettre à jour.
+    try {
+      for (const tableId of registrationTableIds) {
+        await syncTableStatut(tableId)
+      }
+    } catch {
+      throw new Error ("cancelAllRegistrationsForUser - erreur de synchronisation des tables")
+    }
+  }
+
+  // Maintenant on annule les tables dont il est owner
+  const ownedTables = await prisma.table.findMany({
+    where: {
+      ownerId: userId,
+      statut: { not: 'canceled' },
+    },
+    select: { id: true },
+  })
+  const ownedTableIds = ownedTables.map(t => t.id)
+  // on gere le cas ou il n'etait pas owner ou seulement sur des tablées termineés :
+  if (ownedTableIds.length === 0) return
+
+  // si il y a une length > 0 on annule ses tables.
+  // on commence par annuler les inscriptions des joueureuses sur les tables concernées.
+  try {
+    await prisma.registration.updateMany({
+      where: { tableId: { in: ownedTableIds }, statut: 'confirmed' },
+      data: { statut: 'canceled' },
+    })
+  } catch {
+    throw new Error ("cancelAllRegistrationsForUser - erreur de updateMany des registrations ou le joueur ban est owner")
+  }
+
+  // puis on annule ses tables.
+  try {
+    await prisma.table.updateMany({
+      where: { id: { in: ownedTableIds } },
+      data: { statut: 'canceled' },
+    })
+  } catch {
+    throw new Error ("cancelAllRegistrationsForUser - erreur de updateMany des tables ou le joueur ban est owner")
+  }
+}
+
+export async function unregisterFromTable(tableId: number, userId?: number) {
+  let res: Response
+  try {
+    res = await fetch(`/api/tables/${tableId}/register`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(userId ? { userId } : {}),
+    })
+  } catch (e) {
+    throw new Error('Erreur réseau.', { cause: e })
+  }
+  const data = await res.json()
+  if (!res.ok) {
+    throw new Error(data.message || data.error || 'Erreur inconnue')
+  }
+  return data
 }

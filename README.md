@@ -73,16 +73,15 @@ CONVENTION_END="2025-10-19T23:00:00Z"
 
 ## Règles d'inscription
 
-| Situation | Comportement |
-|-----------|-------------|
-| Chevauchement confirmed | Bloqué |
-| Chevauchement waiting | Avertissement + choix |
-| 2 premières places | Ouvertes dès la création |
-| Places restantes | Ouvertes 3h avant la partie |
-| Table pleine | Waiting (max 3 personnes) |
-| < 1h avant | Désinscription impossible |
-| Admin | Passe outre toutes les limites (avec warning si chevauchement) |
-| Owner sur sa table | Inscrit par pseudo, ignore les limites de slots/3h |
+| Situation               | Comportement                                                   |
+|-------------------------|----------------------------------------------------------------|
+| Chevauchement confirmed | Bloqué                                                         |
+| 2 premières places      | Ouvertes dès la création                                       |
+| Places restantes        | Ouvertes 3h avant la partie                                    |
+| Table pleine            | Plus de nouvelles inscriptions (sauf via admin)                |
+| < 1h avant              | Désinscription impossible                                      |
+| Admin                   | Passe outre toutes les limites (avec warning si chevauchement) |
+| Owner sur sa table      | Inscrit par pseudo, ignore les limites de slots/3h             |
 
 ## Déploiement
 

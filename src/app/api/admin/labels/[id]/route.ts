@@ -1,3 +1,4 @@
+//src/app/api/admin/labels/[id]/route.ts
 import { NextResponse } from 'next/server'
 import { getSession } from '@/lib/auth/session'
 import prisma from '@/lib/db/prisma'
@@ -9,21 +10,21 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { id: rawId } = await params
   const id = parseInt(rawId)
-  const { nom, couleur } = await req.json()
+  const { nom, couleur, isAdult } = await req.json()
   if (!nom?.trim()) return NextResponse.json({ error: 'Nom requis' }, { status: 400 })
 
   const label = await prisma.label.findUnique({ where: { id } })
   if (!label) return NextResponse.json({ error: 'Introuvable' }, { status: 404 })
-  if (label.isSystem) return NextResponse.json({ error: 'Label syst  me non modifiable' }, { status: 403 })
+  if (label.isSystem) return NextResponse.json({ error: 'Label système non modifiable' }, { status: 403 })
 
   try {
     const updated = await prisma.label.update({
       where: { id },
-      data: { nom: nom.trim(), couleur },
+      data: { nom: nom.trim(), couleur, isAdult: isAdult ?? false },
     })
     return NextResponse.json(updated)
   } catch {
-    return NextResponse.json({ error: 'Ce nom existe d  j  .' }, { status: 409 })
+    return NextResponse.json({ error: 'Ce nom existe déjà.' }, { status: 409 })
   }
 }
 
@@ -36,7 +37,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const id = parseInt(rawId)
   const label = await prisma.label.findUnique({ where: { id } })
   if (!label) return NextResponse.json({ error: 'Introuvable' }, { status: 404 })
-  if (label.isSystem) return NextResponse.json({ error: 'Label syst  me non supprimable' }, { status: 403 })
+  if (label.isSystem) return NextResponse.json({ error: 'Label système non supprimable' }, { status: 403 })
 
   await prisma.label.delete({ where: { id } })
   return NextResponse.json({ ok: true })

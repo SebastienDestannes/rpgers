@@ -3,6 +3,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { unregisterFromTable } from "@/lib/business/registrations";
 
 interface Props {
   tableId: number
@@ -21,7 +22,7 @@ export default function RegisterButton({ tableId, myReg, tableStatut, startDatet
   const oneHourBefore = new Date(start.getTime() - 60 * 60 * 1000)
   const tooLateToUnregister = now > oneHourBefore
 
-  async function register(forceDropWaitings = false) {
+  async function register() {
     setLoading(true)
     setError('')
     try {
@@ -29,20 +30,10 @@ export default function RegisterButton({ tableId, myReg, tableStatut, startDatet
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(forceDropWaitings ? { 'x-force-drop-waitings': 'true' } : {}),
         },
         body: JSON.stringify({}),
       })
       const data = await res.json()
-
-      if (res.status === 409 && data.waitingConflicts) {
-        const names = data.waitingConflicts.map((c: { tableTitre: string }) => c.tableTitre).join(', ')
-        const ok = confirm(
-          `Tu as une place en attente sur : ${names}\n\nSi tu t'inscris ici, cette place en attente sera annulée. Confirmer ?`
-        )
-        if (ok) await register(true)
-        return
-      }
 
       if (!res.ok) {
         setError(data.message || data.error || 'Erreur inconnue');
@@ -61,19 +52,10 @@ export default function RegisterButton({ tableId, myReg, tableStatut, startDatet
     setLoading(true)
     setError('')
     try {
-      const res = await fetch(`/api/tables/${tableId}/register`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        setError(data.message || data.error || 'Erreur inconnue');
-        return
-      }
+      await unregisterFromTable(tableId)
       router.refresh()
-    } catch {
-      setError('Erreur réseau.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erreur inconnue')
     } finally {
       setLoading(false)
     }
@@ -84,16 +66,16 @@ export default function RegisterButton({ tableId, myReg, tableStatut, startDatet
       <div style={{ display: 'flex', flexDirection: 'column', gap: '.5rem' }}>
         <div style={{
           padding: '.75rem',
-          background: myReg.statut === 'confirmed' ? 'rgba(74,140,90,.12)' : 'rgba(58,106,154,.12)',
-          border: `1px solid ${myReg.statut === 'confirmed' ? 'var(--green)' : 'var(--blue)'}`,
+          background: 'rgba(74,140,90,.12)',
+          border: `1px solid 'var(--green)'}`,
           borderRadius: 'var(--radius)',
           textAlign: 'center',
           fontFamily: 'var(--font-display)',
           fontSize: '.85rem',
           letterSpacing: '.04em',
-          color: myReg.statut === 'confirmed' ? 'var(--green-light)' : 'var(--blue-light)',
+          color: 'var(--green-light)',
         }}>
-          {myReg.statut === 'confirmed' ? '✓ Inscrit' : '⏳ Liste d\'attente'}
+          ✓ Inscrit
         </div>
         {error && <p className="form-error">{error}</p>}
         {!tooLateToUnregister && (

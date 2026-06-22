@@ -10,7 +10,7 @@ export default async function AdminUsersPage() {
     include: {
       _count: {
         select: {
-          ownedTables: true,
+          ownedTables: { where: { statut: { not: 'canceled' } } },
           registrations: { where: { statut: 'confirmed' } },
         },
       },
@@ -20,10 +20,22 @@ export default async function AdminUsersPage() {
   return (
     <>
       <h1 style={{ marginBottom: '1.5rem' }}>Joueurs</h1>
-      <AdminUsersClient users={users.map((u: { id: any; pseudo: any; email: any; isAdmin: any; isBanned: any; createdAt: { toISOString: () => any }; _count: { ownedTables: any; registrations: any } }) => ({
+      <AdminUsersClient users={
+        users.map(
+          (u: {
+            id: number;
+            pseudo: string;
+            email: string | null;
+            isAdult: boolean;
+            isAdmin: boolean;
+            isBanned: boolean;
+            createdAt: { toISOString: () => string };
+            _count: { ownedTables: number; registrations: number }
+          }) => ({
         id: u.id,
         pseudo: u.pseudo,
         email: u.email,
+        isAdult: u.isAdult,
         isAdmin: u.isAdmin,
         isBanned: u.isBanned,
         createdAt: u.createdAt.toISOString(),

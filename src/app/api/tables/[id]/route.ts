@@ -3,8 +3,10 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import prisma from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
-import { isInConvention } from '@/lib/convention'
+import { isNotAfterConvention, isNotBeforeConvention, isNotATimeTravel, convention } from '@/lib/convention'
 import { isSalleDisponible } from '@/lib/business/salles'
+import { fr } from "date-fns/locale";
+import { formatInTimeZone } from "date-fns-tz";
 
 export const dynamic = 'force-dynamic'
 
@@ -15,7 +17,7 @@ const updateSchema = z.object({
   startDatetime: z.string().datetime(),
   endDatetime: z.string().datetime(),
   maxPlayers: z.number().int().min(2).max(20),
-  reservedByHost: z.number().int().min(0).default(0),
+  reservedByAdmin: z.number().int().min(0).default(0),
   labelIds: z.array(z.number()).default([]),
   salleId: z.number().int().nullable().optional(),
 })
@@ -45,15 +47,31 @@ export async function PUT(
     const body = updateSchema.parse(await req.json())
     const start = new Date(body.startDatetime)
     const end = new Date(body.endDatetime)
+    const maxPlayer =  body.maxPlayers
 
-    if (!isInConvention(start, end)) {
+    // Bornes de la convention
+    if (!isNotBeforeConvention(start)) {
       return NextResponse.json(
-        { error: 'La partie doit être dans les dates de la convention' },
+        { error: `La partie doit commencer aprés le ${formatDate(convention.start)}` },
         { status: 400 }
       )
     }
 
-    const adminPlaces = Math.max(0, Math.min(2, body.maxPlayers - body.reservedByHost))
+    if (!isNotAfterConvention(end)) {
+      return NextResponse.json(
+        { error: `La partie doit finir avant ${formatDate(convention.end)}` },
+        { status: 400 }
+      )
+    }
+
+    if (!isNotATimeTravel(start, end)) {
+      return NextResponse.json(
+        { error: 'Le début de la partie ne peux pas être après la fin de celle-ci' },
+        { status: 400 }
+      )
+    }
+
+    const adminPlaces = 2
 
     const confirmedCount = await prisma.registration.count({
       where: { tableId, statut: 'confirmed' },
@@ -65,7 +83,7 @@ export async function PUT(
       )
     }
 
-    // Après le calcul de adminPlaces, avant prisma.table.update
+    // Vérification qu'il n'y ait pas une salle en conflit.
     if (session.isAdmin && body.salleId != null) {
       const dispo = await isSalleDisponible(body.salleId, start, end, tableId)
       if (!dispo && req.headers.get('x-force-salle') !== 'true') {
@@ -96,7 +114,7 @@ export async function PUT(
         startDatetime: start,
         endDatetime: end,
         maxPlayers: body.maxPlayers,
-        reservedByHost: body.reservedByHost,
+        reservedByAdmin: body.reservedByAdmin,
         adminPlaces,
         ...(session.isAdmin && body.salleId !== undefined ? { salleId: body.salleId } : {}),
         labels: {
@@ -115,12 +133,12 @@ export async function PUT(
   } catch (e) {
     if (e instanceof z.ZodError) return NextResponse.json({ error: e.errors[0].message }, { status: 400 })
     console.error(e)
-    return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
+    return NextResponse.json({ error: 'Erreur serveur - PUT tables ID' }, { status: 500 })
   }
 }
 
 export async function DELETE(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await getSession()
@@ -137,7 +155,7 @@ export async function DELETE(
   }
 
   await prisma.registration.updateMany({
-    where: { tableId, statut: { in: ['confirmed', 'waiting'] } },
+    where: { tableId, statut: 'confirmed' },
     data: { statut: 'canceled' },
   })
 
@@ -147,4 +165,8 @@ export async function DELETE(
   })
 
   return NextResponse.json({ success: true })
+}
+
+function formatDate(date: Date) {
+  return formatInTimeZone(date, 'Europe/Paris', '\'le\' EEEE d MMM \'à\' HH:mm', { locale: fr })
 }

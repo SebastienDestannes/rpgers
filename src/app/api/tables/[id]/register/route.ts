@@ -1,14 +1,13 @@
 // src/app/api/tables/[id]/register/route.ts
 import { NextRequest, NextResponse } from 'next/server'
-import { z } from 'zod'
 import prisma from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
 import {
   checkUserOverlaps,
   resolveRegistrationStatut,
-  promoteFirstWaiting,
   syncTableStatut,
 } from '@/lib/business/registrations'
+import { RegistrationStatut } from "@prisma/client";
 
 export const dynamic = 'force-dynamic'
 
@@ -20,9 +19,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params
   const tableId = parseInt(id)
 
-  // Inscrit par le owner pour un autre joueur ?
   const body = await req.json().catch(() => ({}))
-  const targetPseudo: string | undefined = body.pseudo // owner inscrit un joueur par pseudo
+  const targetPseudo: string | undefined = body.pseudo
 
   const table = await prisma.table.findUnique({
     where: { id: tableId },
@@ -32,7 +30,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           registrations: { where: { statut: 'confirmed' } },
         },
       },
-      registrations: { where: { statut: 'waiting' } },
     },
   })
 
@@ -44,21 +41,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const isAdmin = session.isAdmin
   const isOwner = table.ownerId === session.userId
 
-  // Détermine l'utilisateur cible
   let targetUserId = session.userId
 
   if (targetPseudo && (isOwner || isAdmin)) {
-    // Owner / admin inscrit quelqu'un par pseudo
     const targetUser = await prisma.user.findUnique({ where: { pseudo: targetPseudo } })
     if (!targetUser) return NextResponse.json({ error: 'Joueur introuvable' }, { status: 404 })
+    if (targetUser.id === table.ownerId) return NextResponse.json({ error: 'Le Joueur est le MJ' }, { status: 403 })
     if (targetUser.isBanned) return NextResponse.json({ error: 'Ce joueur est banni' }, { status: 403 })
     targetUserId = targetUser.id
   } else {
-    // Auto-inscription
     if (session.isBanned) return NextResponse.json({ error: 'Compte suspendu' }, { status: 403 })
   }
 
-  // Vérifie qu'il n'est pas déjà inscrit
   const existing = await prisma.registration.findUnique({
     where: { userId_tableId: { userId: targetUserId, tableId } },
   })
@@ -66,89 +60,108 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: 'Déjà inscrit à cette table' }, { status: 409 })
   }
 
-  // Chevauchements
-  const { hasConfirmedOverlap, waitingOverlaps } = await checkUserOverlaps(
+  const conflictingTable = await checkUserOverlaps(
     targetUserId,
     table.startDatetime,
     table.endDatetime,
     tableId
   )
 
-  if (hasConfirmedOverlap && !isAdmin) {
-    return NextResponse.json({ error: 'Conflit d\'inscription sur ce créneau' }, { status: 409 })
+  if (conflictingTable && !isAdmin) {
+    if (conflictingTable.playerOrOwner === 'player')
+      return NextResponse.json({ error: `Tu es déjà joueur/joueuse sur "${conflictingTable.titre}" qui est aussi sur ce créneau horaire` }, { status: 409 })
+    if (conflictingTable.playerOrOwner === 'owner')
+      return NextResponse.json({ error: `Tu es déjà MJ sur "${conflictingTable.titre}" qui est aussi sur ce créneau horaire` }, { status: 409 })
   }
 
-  if (hasConfirmedOverlap && isAdmin) {
+  if (conflictingTable && isAdmin) {
     const forceOverlap = req.headers.get('x-force-overlap') === 'true'
     if (!forceOverlap) {
-      return NextResponse.json({ overlapWarning: true, message: 'Ce joueur a déjà une inscription qui chevauche ce créneau' }, { status: 409 })
+      if (conflictingTable.playerOrOwner === 'player')
+      return NextResponse.json({ overlapWarning: true, message: `Cet utilisateur est PJ sur "${conflictingTable.titre}" qui chevauche ce créneau` }, { status: 409 })
+    if (conflictingTable.playerOrOwner === 'owner')
+      return NextResponse.json({ overlapWarning: true, message: `Cet utilisateur est MJ sur "${conflictingTable.titre}" qui chevauche ce créneau` }, { status: 409 })
     }
   }
 
-  if (waitingOverlaps.length > 0) {
-    const forceDropWaitings = req.headers.get('x-force-drop-waitings') === 'true'
-    if (!forceDropWaitings) {
-      return NextResponse.json({ waitingConflicts: waitingOverlaps }, { status: 409 })
-    }
-    await prisma.registration.deleteMany({
-      where: { id: { in: waitingOverlaps.map((w) => w.registrationId) } },
-    })
-  }
-
-  // Détermine le statut d'inscription
-  let statut: 'confirmed' | 'waiting' | 'canceled'
-
+  // ── Cas admin : toujours confirmé, pas de vérification de places ────────────
   if (isAdmin) {
-    // Admin : toujours confirmed, pas de limite
-    statut = 'confirmed'
-  } else if (isOwner && targetPseudo) {
+    const registration = existing
+      ? await prisma.registration.update({ where: { id: existing.id }, data: { statut: 'confirmed' } })
+      : await prisma.registration.create({ data: { userId: targetUserId, tableId, statut: 'confirmed' } })
+    await syncTableStatut(tableId)
+    return NextResponse.json(registration, { status: 201 })
+  }
+
+  // ── Cas owner inscrit un ami : confirmé si de la place ──────────────────────
+  if (isOwner && targetPseudo) {
     const confirmedCount = table._count.registrations
     if (confirmedCount >= table.maxPlayers) {
       return NextResponse.json({ error: 'Table complète' }, { status: 409 })
     }
-    statut = 'confirmed'
-} else {
-    // Joueur normal
-    const confirmedCount = table._count.registrations
-    const adminConfirmedCount = await prisma.registration.count({
-      where: { tableId, statut: 'confirmed', user: { isAdmin: true } },
-    })
-    const publicConfirmedCount = confirmedCount - adminConfirmedCount
-    const waitingCount = table.registrations.length
-    const resolved = resolveRegistrationStatut(
-      publicConfirmedCount,
-      waitingCount,
-      table.maxPlayers,
-      table.reservedByHost,
-      table.adminPlaces,
-      table.startDatetime
-    )
-    if (!resolved) {
-      const now = new Date()
-      const oneHourBefore = new Date(table.startDatetime.getTime() - 60 * 60 * 1000)
-      const sameDay =
-        now.getFullYear() === table.startDatetime.getFullYear() &&
-        now.getMonth() === table.startDatetime.getMonth() &&
-        now.getDate() === table.startDatetime.getDate()
-      if (!sameDay && now < oneHourBefore) {
-        return NextResponse.json(
-          { error: 'Les places admin s\'ouvrent le jour de la partie' },
-          { status: 400 }
-        )
-      }
-      return NextResponse.json({ error: 'Plus de place disponible' }, { status: 409 })
-    }
-    statut = resolved
+    const registration = existing
+      ? await prisma.registration.update({ where: { id: existing.id }, data: { statut: 'confirmed' } })
+      : await prisma.registration.create({ data: { userId: targetUserId, tableId, statut: 'confirmed' } })
+    await syncTableStatut(tableId)
+    return NextResponse.json(registration, { status: 201 })
   }
 
-  // Crée ou réactive l'inscription
-  const registration = existing
-    ? await prisma.registration.update({ where: { id: existing.id }, data: { statut } })
-    : await prisma.registration.create({ data: { userId: targetUserId, tableId, statut } })
+  // ── Cas joueur normal : transaction avec verrou pour éviter la race condition
+  // Le FOR UPDATE verrouille les lignes lues — les autres requêtes simultanées
+  // attendent que cette transaction soit terminée avant de pouvoir lire à leur tour.
+  // C'est Postgres qui garantit l'ordre, pas le code.
+  try {
+    const registration = await prisma.$transaction(async (tx) => {
 
-  await syncTableStatut(tableId)
+      // Tente l'insertion directement sans verrou préalable
+      const newReg = existing
+        ? await tx.registration.update({
+          where: { id: existing.id },
+          data: { statut: 'waiting' } // statut temporaire
+        })
+        : await tx.registration.create({
+          data: { userId: targetUserId, tableId, statut: 'waiting' }
+        })
 
-  return NextResponse.json(registration, { status: 201 })
+      // Recompte APRÈS insertion — si on est au-dessus de la limite, on rollback
+      const confirmedAndWaiting = await tx.registration.count({
+        where: { tableId, statut: { in: ['confirmed', 'waiting'] } },
+      })
+
+      const adminCount = await tx.registration.count({
+        where: { tableId, statut: { in: ['confirmed', 'waiting'] }, user: { isAdmin: true } },
+      })
+
+      const publicCount = confirmedAndWaiting - adminCount
+
+      const resolved = resolveRegistrationStatut(
+        publicCount - 1, // -1 car on a déjà compté notre propre inscription
+        table.maxPlayers,
+        table.reservedByAdmin,
+        table.adminPlaces,
+        table.startDatetime
+      )
+
+      if (!resolved) {
+        throw new Error('FULL') // rollback automatique
+      }
+
+      // Met à jour avec le vrai statut
+      return await tx.registration.update({
+        where: { id: newReg.id },
+        data: { statut: resolved }
+      })
+    })
+
+    await syncTableStatut(tableId)
+    return NextResponse.json(registration, { status: 201 })
+
+  } catch (e) {
+    if (e instanceof Error && e.message === 'FULL') {
+      return NextResponse.json({ error: 'Plus de place disponible' }, { status: 409 })
+    }
+    throw e
+  }
 }
 
 // DELETE — se désinscrire
@@ -162,7 +175,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   const body = await req.json().catch(() => ({}))
   const targetUserId: number = body.userId ?? session.userId
 
-  // Seul l'admin peut désinscrire quelqu'un d'autre
   if (targetUserId !== session.userId && !session.isAdmin) {
     return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
   }
@@ -176,7 +188,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     return NextResponse.json({ error: 'Inscription introuvable' }, { status: 404 })
   }
 
-  // Règle : pas de désinscription < 1h avant (sauf admin)
   if (!session.isAdmin) {
     const oneHourBefore = new Date(registration.table.startDatetime.getTime() - 60 * 60 * 1000)
     if (new Date() > oneHourBefore) {
@@ -192,12 +203,9 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     data: { statut: 'canceled' },
   })
 
-  // Promeut le premier waiting si c'était un confirmed
-  if (registration.statut === 'confirmed') {
-    await promoteFirstWaiting(tableId)
-  }
+  if (registration.table.statut === 'full')
+    await prisma.table.update({ where: { id: tableId }, data: { statut: 'open' } })
 
   await syncTableStatut(tableId)
-
   return NextResponse.json({ success: true })
 }

@@ -1,8 +1,15 @@
-'use client'
 // src/app/(app)/signalement/page.tsx
+'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import MesSignalements from '@/components/MesSignalements'
+
+// Structure minimale d'une salle pour le menu déroulant
+interface Salle {
+  id: number
+  nom: string
+}
 
 export default function SignalementPage() {
   const router = useRouter()
@@ -11,6 +18,17 @@ export default function SignalementPage() {
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [salles, setSalles] = useState<Salle[]>([])
+  // '' = aucune salle sélectionnée (champ optionnel)
+  const [salleId, setSalleId] = useState<string>('')
+
+  useEffect(() => {
+    fetch('/api/salles')
+      .then(r => r.json())
+      .then(data => {
+        if (Array.isArray(data)) setSalles(data)
+      })
+  }, [])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -21,7 +39,12 @@ export default function SignalementPage() {
       const res = await fetch('/api/signalements', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type, message }),
+        body: JSON.stringify({
+          type,
+          message,
+          // On convertit en nombre seulement si une salle a été choisie
+          salleId: salleId ? parseInt(salleId, 10) : undefined,
+        }),
       })
       const data = await res.json()
       if (!res.ok) {
@@ -42,12 +65,15 @@ export default function SignalementPage() {
         <div className="card">
           <div className="ornament">✓</div>
           <h2 style={{ marginTop: '1rem' }}>Message envoyé</h2>
-          <p className="text-muted mt-2">Les organisateurs ont bien reçu ton message.</p>
+          <p className="text-muted mt-2">Les organisateurs ont bien reçu ton message. Il sera lu rapidement.</p>
           <button className="btn btn-outline mt-4" onClick={() => router.push('/')}>
             Retour aux tablées
           </button>
         </div>
+        {/* Historique des signalements de l'utilisateur */}
+        <MesSignalements />
       </div>
+
     )
   }
 
@@ -104,6 +130,21 @@ export default function SignalementPage() {
             />
           </div>
 
+          <div className="form-group">
+            <label>Salle concernée (optionnel)</label>
+            <select
+              value={salleId}
+              onChange={e => setSalleId(e.target.value)}
+            >
+              <option value="">— Aucune salle en particulier —</option>
+              {salles.map(s => (
+                <option key={s.id} value={s.id}>
+                  {s.nom}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {error && <p className="form-error mb-2">{error}</p>}
 
           <div className="flex gap-2">
@@ -116,6 +157,8 @@ export default function SignalementPage() {
           </div>
         </form>
       </div>
+      {/* Historique des signalements de l'utilisateur */}
+      <MesSignalements />
     </>
   )
 }

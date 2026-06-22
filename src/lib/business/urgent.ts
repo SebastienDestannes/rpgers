@@ -6,7 +6,7 @@ import { overlaps } from './registrations'
 
 /**
  * Déclenche une alerte urgence sur une table.
- * Notifie en priorité les joueurs en waiting, puis les joueurs sans table sur ce créneau.
+ * Notifie les joueurs sans table sur ce créneau.
  */
 export async function declencherUrgence(tableId: number) {
   const table = await prisma.table.findUnique({
@@ -39,20 +39,14 @@ export async function declencherUrgence(tableId: number) {
   // Liste des users déjà inscrits (pour ne pas les re-notifier)
   const inscritsIds = new Set(table.registrations.map((r) => r.userId))
 
-  // Priorité 1 : joueurs en waiting sur cette table
-  const waitings = await prisma.registration.findMany({
-    where: { tableId, statut: 'waiting' },
-    select: { userId: true },
-  })
-
-  // Priorité 2 : joueurs sans inscription qui chevauchent ce créneau
-  // (ils n'ont aucune inscription confirmed ou waiting sur ce créneau)
+  // Joueurs sans inscription qui chevauchent ce créneau
+  // (ils n'ont aucune inscription confirmed)
   const tousUsers = await prisma.user.findMany({
     where: { isBanned: false, isAdmin: false },
     select: {
       id: true,
       registrations: {
-        where: { statut: { in: ['confirmed', 'waiting'] } },
+        where: { statut: 'confirmed' },
         include: { table: { select: { startDatetime: true, endDatetime: true } } },
       },
     },
@@ -60,8 +54,6 @@ export async function declencherUrgence(tableId: number) {
 
   const usersLibres = tousUsers.filter((u) => {
     if (inscritsIds.has(u.id)) return false
-    const dejaPrioritaire = waitings.some((w) => w.userId === u.id)
-    if (dejaPrioritaire) return false
     // Vérifie qu'il n'a pas d'inscription chevauchante
     return !u.registrations.some((r) =>
       overlaps(table.startDatetime, table.endDatetime, r.table.startDatetime, r.table.endDatetime)
@@ -69,10 +61,7 @@ export async function declencherUrgence(tableId: number) {
   })
 
   // Crée les UrgentResponse pour notifier
-  const toNotify = [
-    ...waitings.map((w) => w.userId),
-    ...usersLibres.map((u) => u.id),
-  ]
+  const toNotify = usersLibres.map((u) => u.id)
 
   await prisma.urgentResponse.createMany({
     data: toNotify.map((userId) => ({ tableId, userId })),
@@ -129,12 +118,7 @@ export async function respondToUrgent(
       where: { userId_tableId: { userId, tableId: urgentResp.tableId } },
     })
 
-    if (existing && existing.statut === 'waiting') {
-      await prisma.registration.update({
-        where: { id: existing.id },
-        data: { statut: 'confirmed' },
-      })
-    } else if (!existing) {
+    if (!existing) {
       await prisma.registration.create({
         data: { userId, tableId: urgentResp.tableId, statut: 'confirmed' },
       })

@@ -19,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json(result)
   } catch (e) {
     if (e instanceof z.ZodError) return NextResponse.json({ error: 'Données invalides' }, { status: 400 })
-    const msg = e instanceof Error ? e.message : 'Erreur serveur'
+    const msg = e instanceof Error ? e.message : 'Erreur serveur - POST urgent ID respond'
     return NextResponse.json({ error: msg }, { status: 400 })
   }
 }

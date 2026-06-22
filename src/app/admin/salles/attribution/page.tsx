@@ -1,3 +1,4 @@
+// src/app/admin/salles/attribution/page.tsx
 import AdminAttributionClient from '@/components/AdminAttributionClient'
 import prisma from '@/lib/db/prisma'
 export const dynamic = 'force-dynamic'
@@ -21,10 +22,11 @@ export default async function AdminAttributionPage() {
           debut: t.startDatetime.toISOString(),
           fin: t.endDatetime.toISOString(),
           createur: t.owner.pseudo,
+          maxPlayers: t.maxPlayers,
           salleId: t.salleId ?? null,
           salleNom: t.salle?.nom ?? null,
         }))}
-        salles={salles.map(s => ({ id: s.id, nom: s.nom }))}
+        salles={salles.map(s => ({ id: s.id, nom: s.nom, capacite: s.capacite ?? null }))}
       />
     </>
   )

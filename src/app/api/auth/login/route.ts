@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Token expiré, contacte un organisateur' }, { status: 401 })
       }
       // Connexion via token → force changement de mot de passe
-      await setSessionCookie({ userId: user.id, pseudo: user.pseudo, isAdmin: user.isAdmin, isBanned: user.isBanned })
+      await setSessionCookie({ userId: user.id, pseudo: user.pseudo, isAdmin: user.isAdmin, isBanned: user.isBanned, isAdult: user.isAdult })
       return NextResponse.json({ success: true, mustChangePassword: true })
     }
 
@@ -40,11 +40,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Compte suspendu. Contacte un organisateur.' }, { status: 403 })
     }
 
-    await setSessionCookie({ userId: user.id, pseudo: user.pseudo, isAdmin: user.isAdmin, isBanned: user.isBanned })
+    await setSessionCookie({ userId: user.id, pseudo: user.pseudo, isAdmin: user.isAdmin, isBanned: user.isBanned, isAdult: user.isAdult })
     return NextResponse.json({ success: true, mustChangePassword: false })
   } catch (e) {
     if (e instanceof z.ZodError) return NextResponse.json({ error: 'Données invalides' }, { status: 400 })
     console.error(e)
-    return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
+    return NextResponse.json({ error: 'Erreur serveur - POST login' }, { status: 500 })
   }
 }

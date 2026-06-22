@@ -8,7 +8,7 @@ export default async function AdminSignalementsPage() {
   const signalements = await prisma.signalement.findMany({
     include: {
       user: { select: { id: true, pseudo: true } },
-      table: { select: { id: true, titre: true } },
+      salle: { select: { id: true, nom: true } }, // anciennement table: { select: { id: true, titre: true } }
     },
     orderBy: [{ statut: 'asc' }, { createdAt: 'desc' }],
   })

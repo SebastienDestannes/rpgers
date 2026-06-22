@@ -1,10 +1,11 @@
+// src/components/AdminAttributionClient.tsx
 'use client'
 import { useState, useMemo } from 'react'
 import { formatInTimeZone } from 'date-fns-tz'
 import { fr } from 'date-fns/locale'
 
-interface TableRow { id: number; titre: string; debut: string; fin: string; createur: string; salleId: number | null; salleNom: string | null }
-interface SalleOption { id: number; nom: string }
+interface TableRow { id: number; titre: string; debut: string; fin: string; createur: string; maxPlayers: number; salleId: number | null; salleNom: string | null }
+interface SalleOption { id: number; nom: string; capacite: number | null }
 
 export default function AdminAttributionClient({ tables: initial, salles }: { tables: TableRow[]; salles: SalleOption[] }) {
   const [tables, setTables] = useState(initial)
@@ -45,13 +46,14 @@ export default function AdminAttributionClient({ tables: initial, salles }: { ta
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <table className="data-table">
           <thead>
-            <tr><th>Tablée</th><th>MJ</th><th>Créneau</th><th>Salle</th></tr>
+            <tr><th>Tablée</th><th>MJ</th><th>Max joueurs</th><th>Créneau</th><th>Salle</th></tr>
           </thead>
           <tbody>
             {filtered.map(t => (
               <tr key={t.id}>
                 <td style={{ fontFamily: 'var(--font-display)' }}>{t.titre}</td>
                 <td className="text-muted">{t.createur}</td>
+                <td>{t.maxPlayers}</td>
                 <td className="text-sm">
                   {formatInTimeZone(new Date(t.debut), 'Europe/Paris', 'EEE dd HH:mm', { locale: fr })}
                   {' → '}
@@ -65,7 +67,24 @@ export default function AdminAttributionClient({ tables: initial, salles }: { ta
                     style={{ minWidth: '8rem' }}
                   >
                     <option value="">— Non attribuée —</option>
-                    {salles.map(s => <option key={s.id} value={s.id}>{s.nom}</option>)}
+                    {salles
+                      .filter(s => {
+                        if (s.id === t.salleId) return true
+                        const occupied = tables.some(other =>
+                          other.id !== t.id &&
+                          other.salleId === s.id &&
+                          new Date(other.debut) < new Date(t.fin) &&
+                          new Date(other.fin) > new Date(t.debut)
+                        )
+                        if (occupied) return false
+                        if (s.capacite !== null && s.capacite < t.maxPlayers) return false
+                        return true
+                      })
+                      .map(s => (
+                        <option key={s.id} value={s.id}>
+                          {s.nom}{s.capacite !== null ? ` (${s.capacite} places)` : ''}
+                        </option>
+                      ))}
                   </select>
                   {saving === t.id && <span className="text-muted text-sm" style={{ marginLeft: '.5rem' }}>…</span>}
                 </td>

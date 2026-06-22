@@ -10,7 +10,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <>
-      <Navbar pseudo={session.pseudo} isAdmin={session.isAdmin} />
+      <Navbar pseudo={session.pseudo} isAdmin={session.isAdmin} isAdult={session.isAdult} />
       <UrgentBanner userId={session.userId} />
       <main>
         <div className="container">

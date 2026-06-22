@@ -6,7 +6,7 @@ import { declencherUrgence } from '@/lib/business/urgent'
 
 export const dynamic = 'force-dynamic'
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession()
   if (!session) return NextResponse.json({ error: 'Non authentifié' }, { status: 401 })
 
@@ -25,7 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const result = await declencherUrgence(tableId)
     return NextResponse.json(result)
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Erreur serveur'
+    const msg = e instanceof Error ? e.message : 'Erreur serveur - POST tables ID urgent'
     return NextResponse.json({ error: msg }, { status: 500 })
   }
 }

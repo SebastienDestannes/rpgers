@@ -24,6 +24,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     })
     return NextResponse.json({ statut: updated.statut, reponseAdmin: updated.reponseAdmin })
   } catch {
-    return NextResponse.json({ error: 'Erreur serveur' }, { status: 500 })
+    return NextResponse.json({ error: 'Erreur serveur - PATCH signalements ID' }, { status: 500 })
   }
 }

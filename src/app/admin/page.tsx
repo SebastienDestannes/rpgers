@@ -12,15 +12,6 @@ export default async function AdminDashboard() {
     prisma.signalement.count({ where: { statut: 'nouveau' } }),
   ])
 
-  const urgentTables = await prisma.table.findMany({
-    where: { statut: 'urgent' },
-    include: {
-      owner: { select: { pseudo: true } },
-      salle: { select: { nom: true } },
-    },
-    orderBy: { startDatetime: 'asc' },
-  })
-
   return (
     <>
       <div style={{ marginBottom: '2rem' }}>
@@ -29,7 +20,7 @@ export default async function AdminDashboard() {
       </div>
 
       {/* Stats */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem', marginBottom: '2rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
         {[
           { label: 'Joueurs', value: users, href: '/admin/users', icon: '👤' },
           { label: 'Tablées actives', value: tables, href: '/', icon: '🎲' },
@@ -50,37 +41,6 @@ export default async function AdminDashboard() {
           </Link>
         ))}
       </div>
-
-      {/* Tables urgentes */}
-      {urgentTables.length > 0 && (
-        <div className="card">
-          <h2 style={{ fontSize: '1rem', marginBottom: '1rem' }}>🚨 Tables en urgence</h2>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Titre</th>
-                <th>MJ</th>
-                <th>Salle</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {urgentTables.map(t => (
-                <tr key={t.id}>
-                  <td>{t.titre}</td>
-                  <td>{t.owner.pseudo}</td>
-                  <td>{t.salle?.nom ?? '—'}</td>
-                  <td>
-                    <Link href={`/tables/${t.id}`} className="btn btn-ghost btn-sm">
-                      Voir
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
     </>
   )
 }

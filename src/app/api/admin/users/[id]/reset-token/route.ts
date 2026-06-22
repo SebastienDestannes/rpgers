@@ -14,7 +14,7 @@ function generateToken(): string {
     .join('')
 }
 
-export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = await getSession()
   if (!session?.isAdmin) return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
 
