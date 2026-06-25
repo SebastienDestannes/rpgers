@@ -57,6 +57,7 @@ model PlageBloquee {
 
   salle Salle @relation(fields: [salleId], references: [id], onDelete: Cascade)
 
+  @@index([salleId])
   @@map("salles_plages_bloquees")
 }
 
@@ -84,7 +85,12 @@ model TableLabel {
   table Table @relation(fields: [tableId], references: [id], onDelete: Cascade)
   label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
 
+  // Index simple, pour quand on cherche une table qui a le label xxx
   @@id([tableId, labelId])
+
+  // Index inverse : nécessaire pour "quelles tables ont le label X"
+  @@index([labelId])
+
   @@map("tables_labels")
 }
 
@@ -101,6 +107,11 @@ model LabelConflict {
 
   // Empêche les doublons (ex: A↔B ne peut exister qu'une fois)
   @@unique([labelIdA, labelIdB])
+  
+  // Les conflits sont symétriques : il faut pouvoir chercher aussi
+  // par labelIdB seul, sans ça la recherche dans ce sens scanne tout.
+  @@index([labelIdB])
+  
   @@map("label_conflicts")
 }
 
@@ -137,6 +148,20 @@ model Table {
   labels          TableLabel[]
   urgentResponses UrgentResponse[]
 
+  // Le tri par défaut de la page d'accueil (orderBy startDatetime) s'exécute
+  // sur QUASIMENT toutes les tablées à chaque chargement, filtres ou pas.
+  // Sans cet index, Postgres trie en mémoire chaque fois.
+  @@index([startDatetime])
+
+  // Pour la recherche de conflit de créneau sur une salle (PUT /api/tables/[id]
+  // et la création de tablée). salleId en tête car très sélectif (peu de tables
+  // par salle), les dates affinent ensuite.
+  @@index([salleId, startDatetime, endDatetime])
+
+  // Pour "mes tablées" (page MJ) et pour checkUserOverlaps côté owner —
+  // je n'ai pas encore le code de cette fonction, à confirmer.
+  @@index([ownerId])
+
   @@map("tables")
 }
 
@@ -159,6 +184,12 @@ model Registration {
   table Table @relation(fields: [tableId], references: [id], onDelete: Cascade)
 
   @@unique([userId, tableId])
+  @@index([tableId, statut])
+  
+  // Pour checkUserOverlaps (appelé à CHAQUE inscription ET création de tablée)
+  // et cancelAllRegistrationsForUser, qui filtrent par userId plutôt que tableId.
+  @@index([userId, statut])
+
   @@map("registrations")
 }
 
@@ -182,6 +213,7 @@ model UrgentResponse {
   user  User  @relation(fields: [userId], references: [id])
 
   @@unique([tableId, userId])
+  @@index([userId, reponse])
   @@map("urgent_responses")
 }
 
@@ -214,5 +246,6 @@ model Signalement {
 
   user  User   @relation(fields: [userId], references: [id])
 
+  @@index([userId])
   @@map("signalements")
 }

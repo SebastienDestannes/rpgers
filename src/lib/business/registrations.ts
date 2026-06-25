@@ -60,14 +60,14 @@ export async function checkUserOverlaps(
   // Check inscriptions
   for (const reg of registrations) {
     if (overlaps(startDatetime, endDatetime, reg.table.startDatetime, reg.table.endDatetime)) {
-      return { id: reg.table.id, titre: reg.table.titre, startDatetime: reg.table.startDatetime, endDatetime: reg.table.endDatetime, playerOrOwner: "player"}
+      return { id: reg.table.id, titre: reg.table.titre, startDatetime: reg.table.startDatetime, endDatetime: reg.table.endDatetime, playerOrOwner: "player" }
     }
   }
 
   // Check tables en owner (toujours bloquant)
   for (const t of ownedTables) {
     if (overlaps(startDatetime, endDatetime, t.startDatetime, t.endDatetime)) {
-      return { id: t.id, titre: t.titre, startDatetime: t.startDatetime, endDatetime: t.endDatetime, playerOrOwner: "owner"}
+      return { id: t.id, titre: t.titre, startDatetime: t.startDatetime, endDatetime: t.endDatetime, playerOrOwner: "owner" }
     }
   }
   return null;
@@ -138,7 +138,7 @@ export async function cancelAllRegistrationsForUser(userId: number): Promise<voi
       })
     }
     catch {
-      throw new Error ("cancelAllRegistrationsForUser - erreur de updateMany des tables ou le joueur ban est user")
+      throw new Error("cancelAllRegistrationsForUser - erreur de updateMany des tables ou le joueur ban est user")
     }
 
     // On synchronise les tablées pour les mettre à jour.
@@ -147,7 +147,7 @@ export async function cancelAllRegistrationsForUser(userId: number): Promise<voi
         await syncTableStatut(tableId)
       }
     } catch {
-      throw new Error ("cancelAllRegistrationsForUser - erreur de synchronisation des tables")
+      throw new Error("cancelAllRegistrationsForUser - erreur de synchronisation des tables")
     }
   }
 
@@ -171,7 +171,7 @@ export async function cancelAllRegistrationsForUser(userId: number): Promise<voi
       data: { statut: 'canceled' },
     })
   } catch {
-    throw new Error ("cancelAllRegistrationsForUser - erreur de updateMany des registrations ou le joueur ban est owner")
+    throw new Error("cancelAllRegistrationsForUser - erreur de updateMany des registrations ou le joueur ban est owner")
   }
 
   // puis on annule ses tables.
@@ -181,24 +181,6 @@ export async function cancelAllRegistrationsForUser(userId: number): Promise<voi
       data: { statut: 'canceled' },
     })
   } catch {
-    throw new Error ("cancelAllRegistrationsForUser - erreur de updateMany des tables ou le joueur ban est owner")
+    throw new Error("cancelAllRegistrationsForUser - erreur de updateMany des tables ou le joueur ban est owner")
   }
-}
-
-export async function unregisterFromTable(tableId: number, userId?: number) {
-  let res: Response
-  try {
-    res = await fetch(`/api/tables/${tableId}/register`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(userId ? { userId } : {}),
-    })
-  } catch (e) {
-    throw new Error('Erreur réseau.', { cause: e })
-  }
-  const data = await res.json()
-  if (!res.ok) {
-    throw new Error(data.message || data.error || 'Erreur inconnue')
-  }
-  return data
 }

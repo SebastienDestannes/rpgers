@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { unregisterFromTable } from "@/lib/business/registrations";
+import { unregisterFromTable } from "@/lib/business/registrations.client";
 
 interface Props {
   tableId: number

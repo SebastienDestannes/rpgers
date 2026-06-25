@@ -78,9 +78,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const forceOverlap = req.headers.get('x-force-overlap') === 'true'
     if (!forceOverlap) {
       if (conflictingTable.playerOrOwner === 'player')
-      return NextResponse.json({ overlapWarning: true, message: `Cet utilisateur est PJ sur "${conflictingTable.titre}" qui chevauche ce créneau` }, { status: 409 })
-    if (conflictingTable.playerOrOwner === 'owner')
-      return NextResponse.json({ overlapWarning: true, message: `Cet utilisateur est MJ sur "${conflictingTable.titre}" qui chevauche ce créneau` }, { status: 409 })
+        return NextResponse.json({ overlapWarning: true, message: `Cet utilisateur est PJ sur "${conflictingTable.titre}" qui chevauche ce créneau` }, { status: 409 })
+      if (conflictingTable.playerOrOwner === 'owner')
+        return NextResponse.json({ overlapWarning: true, message: `Cet utilisateur est MJ sur "${conflictingTable.titre}" qui chevauche ce créneau` }, { status: 409 })
     }
   }
 
@@ -107,13 +107,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   // ── Cas joueur normal : transaction avec verrou pour éviter la race condition
-  // Le FOR UPDATE verrouille les lignes lues — les autres requêtes simultanées
-  // attendent que cette transaction soit terminée avant de pouvoir lire à leur tour.
-  // C'est Postgres qui garantit l'ordre, pas le code.
   try {
     const registration = await prisma.$transaction(async (tx) => {
+      // Verrouille la ligne Table : les inscriptions concurrentes sur LA MÊME
+      // tablée font la queue ici plutôt que de risquer un comptage incohérent.
+      await tx.$executeRaw`SELECT id FROM tables WHERE id = ${tableId} FOR UPDATE`
 
-      // Tente l'insertion directement sans verrou préalable
       const newReg = existing
         ? await tx.registration.update({
           where: { id: existing.id },
@@ -127,13 +126,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const confirmedAndWaiting = await tx.registration.count({
         where: { tableId, statut: { in: ['confirmed', 'waiting'] } },
       })
-
       const adminCount = await tx.registration.count({
         where: { tableId, statut: { in: ['confirmed', 'waiting'] }, user: { isAdmin: true } },
       })
-
       const publicCount = confirmedAndWaiting - adminCount
-
       const resolved = resolveRegistrationStatut(
         publicCount - 1, // -1 car on a déjà compté notre propre inscription
         table.maxPlayers,
@@ -141,21 +137,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         table.adminPlaces,
         table.startDatetime
       )
-
       if (!resolved) {
         throw new Error('FULL') // rollback automatique
       }
 
       // Met à jour avec le vrai statut
-      return await tx.registration.update({
+      const updatedReg = await tx.registration.update({
         where: { id: newReg.id },
-        data: { statut: resolved }
+        data: { statut: resolved },
       })
-    })
 
-    await syncTableStatut(tableId)
+      // On recompte les seules 'confirmed'
+      if (table.statut !== 'urgent') {
+        const confirmedOnly = await tx.registration.count({
+          where: { tableId, statut: 'confirmed' },
+        })
+        const newStatut = confirmedOnly >= table.maxPlayers ? 'full' : 'open'
+        if (newStatut !== table.statut) {
+          await tx.table.update({ where: { id: tableId }, data: { statut: newStatut } })
+        }
+      }
+
+      return updatedReg
+    }, { timeout: 8000 })
     return NextResponse.json(registration, { status: 201 })
-
   } catch (e) {
     if (e instanceof Error && e.message === 'FULL') {
       return NextResponse.json({ error: 'Plus de place disponible' }, { status: 409 })

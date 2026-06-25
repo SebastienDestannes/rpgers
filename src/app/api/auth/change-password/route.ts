@@ -1,7 +1,7 @@
 // src/app/api/auth/change-password/route.ts
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import bcrypt from 'bcryptjs'
+import bcrypt from 'bcrypt'
 import prisma from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
 
