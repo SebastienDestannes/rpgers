@@ -1,6 +1,6 @@
 // prisma/seed.ts
 import { PrismaClient } from '@prisma/client'
-import bcrypt from 'bcrypt'
+import bcrypt from 'bcryptjs'
 
 // Le seed utilise la connexion directe (pas le pooler PgBouncer)
 const prisma = new PrismaClient({
