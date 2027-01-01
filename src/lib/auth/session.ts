@@ -3,9 +3,12 @@ import { SignJWT, jwtVerify } from 'jose'
 import { cookies } from 'next/headers'
 import { NextRequest } from 'next/server'
 
-const SECRET = new TextEncoder().encode(
-  process.env.JWT_SECRET ?? 'fallback-dev-secret-change-in-prod'
-)
+/** Secret de signature. Échoue sans `JWT_SECRET` : une session ne se forge pas avec un secret public. */
+function getSecret(): Uint8Array {
+  const secret = process.env.JWT_SECRET
+  if (!secret) throw new Error('JWT_SECRET manquant : signature de session impossible')
+  return new TextEncoder().encode(secret)
+}
 const COOKIE_NAME = 'rpgers_2026_session'
 const EXPIRES_IN = '7d'
 
@@ -22,12 +25,13 @@ export async function signSession(payload: SessionPayload): Promise<string> {
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(EXPIRES_IN)
-    .sign(SECRET)
+    .sign(getSecret())
 }
 
 export async function verifySession(token: string): Promise<SessionPayload | null> {
+  const secret = getSecret()
   try {
-    const { payload } = await jwtVerify(token, SECRET)
+    const { payload } = await jwtVerify(token, secret)
     return payload as unknown as SessionPayload
   } catch {
     return null
