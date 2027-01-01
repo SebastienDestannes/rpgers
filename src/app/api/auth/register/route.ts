@@ -14,7 +14,10 @@ const schema = z.object({
     .max(30, 'Pseudo trop long (max 30)')
     .regex(/^[a-zA-Z0-9_\-À-ÿ]+$/, 'Pseudo invalide (lettres, chiffres, _ et - uniquement)'),
   email: z.string().email().optional().or(z.literal('')),
-  password: z.string().min(6, 'Mot de passe trop court (min 6 caractères)'),
+  password: z
+    .string()
+    .min(12, 'Mot de passe trop court (min 12 caractères)')
+    .max(72, 'Mot de passe trop long (max 72)'),
   isAdult: z.boolean().optional().default(false),
 })
 
@@ -46,7 +49,7 @@ export async function POST(req: NextRequest) {
       },
     })
 
-    await setSessionCookie({ userId: user.id, pseudo: user.pseudo, isAdmin: user.isAdmin, isBanned: user.isBanned, isAdult: user.isAdult })
+    await setSessionCookie(user.id)
     return NextResponse.json({ success: true }, { status: 201 })
   } catch (e) {
     if (e instanceof z.ZodError) {
@@ -56,6 +59,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Ce pseudo est déjà pris' }, { status: 409 })
     }
     console.error(e)
-    return NextResponse.json({ error: 'Erreur serveur - POST register' + e }, { status: 500 })
+    return NextResponse.json({ error: 'Erreur serveur - POST register' }, { status: 500 })
   }
 }

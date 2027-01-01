@@ -36,7 +36,9 @@ export async function checkUserOverlaps(
   const registrations = await prisma.registration.findMany({
     where: {
       userId,
-      statut: 'confirmed',
+      // Une place en attente bloque aussi le créneau : sinon deux tablées simultanées
+      // deviennent confirmées par la porte de l'urgence.
+      statut: { in: ['confirmed', 'waiting'] },
       table: { NOT: { id: excludeTableId } },
     },
     include: { table: { select: { id: true, titre: true, startDatetime: true, endDatetime: true } } },
@@ -51,8 +53,6 @@ export async function checkUserOverlaps(
     },
     select: { id: true, titre: true, startDatetime: true, endDatetime: true },
   })
-
-  let hasConfirmedOverlap = false
 
   // Pas d'inscriptions ni de tables en owner → pas de conflit possible
   if (registrations.length === 0 && ownedTables.length === 0) return null

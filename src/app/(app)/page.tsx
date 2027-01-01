@@ -95,8 +95,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       owner: { select: { id: true, pseudo: true } },
       salle: { select: { nom: true, lieu: true } },
       labels: { include: { label: true } },
+      // Seule l'inscription du lecteur sort de la base : la liste complète des
+      // identifiants partait sinon dans la charge RSC de chaque visiteur.
       registrations: {
-        where: { statut: 'confirmed' },
+        where: { statut: 'confirmed', userId: session?.userId ?? -1 },
         select: { userId: true, statut: true },
       },
       _count: { select: { registrations: { where: { statut: 'confirmed' } } } },

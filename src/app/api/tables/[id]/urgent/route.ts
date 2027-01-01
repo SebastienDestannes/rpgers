@@ -21,11 +21,20 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
   }
 
+  // Une tablée déjà en urgence ne se relance pas : le balayage des joueurs libres
+  // lit toute la table des utilisateurs, et un appel répété la relisait à chaque fois.
+  if (table.statut === 'urgent') {
+    return NextResponse.json({ notified: 0, alreadyUrgent: true })
+  }
+
   try {
     const result = await declencherUrgence(tableId)
     return NextResponse.json(result)
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Erreur serveur - POST tables ID urgent'
-    return NextResponse.json({ error: msg }, { status: 500 })
+    if (e instanceof Error && e.message === 'Table introuvable') {
+      return NextResponse.json({ error: e.message }, { status: 404 })
+    }
+    console.error(e)
+    return NextResponse.json({ error: 'Erreur serveur - POST tables ID urgent' }, { status: 500 })
   }
 }

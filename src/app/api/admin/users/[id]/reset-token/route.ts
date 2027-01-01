@@ -2,16 +2,14 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/db/prisma'
 import { getSession } from '@/lib/auth/session'
-import { randomBytes } from 'crypto'
+import { randomInt } from 'crypto'
 
 export const dynamic = 'force-dynamic'
 
 function generateToken(): string {
-  // 8 caractères alphanumériques lisibles (pas de 0/O/I/l pour éviter confusion)
+  // 16 caractères sur un alphabet de 31, sans biais de modulo : environ 4,4e23 combinaisons.
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-  return Array.from(randomBytes(8))
-    .map((b) => chars[b % chars.length])
-    .join('')
+  return Array.from({ length: 16 }, () => chars[randomInt(chars.length)]).join('')
 }
 
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

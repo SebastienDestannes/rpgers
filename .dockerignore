@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+*.tsbuildinfo
+npm-debug.log*
+.DS_Store
+README.md
+
+# Un .env local ne doit jamais entrer dans une couche de build.
+.env
+.env*.local

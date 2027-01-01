@@ -1,7 +1,5 @@
 import { PrismaClient } from '@prisma/client'
 
-console.log('DIRECT_URL:', process.env.DIRECT_URL?.slice(0, 30))
-
 const globalForPrisma = globalThis as unknown as { prisma: PrismaClient }
 
 const datasources = process.env.DIRECT_URL
