@@ -8,7 +8,10 @@ import { getSession } from '@/lib/auth/session'
 export const dynamic = 'force-dynamic'
 
 const schema = z.object({
-  newPassword: z.string().min(6, 'Mot de passe trop court (min 6 caractères)'),
+  newPassword: z
+    .string()
+    .min(12, 'Mot de passe trop court (min 12 caractères)')
+    .max(72, 'Mot de passe trop long (max 72)'),
 })
 
 export async function POST(req: NextRequest) {

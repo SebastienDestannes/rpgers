@@ -42,10 +42,13 @@ async function main() {
 
   console.log(`✅ ${systemLabels.length + defaultLabels.length} labels créés`)
 
-  // Admin par défaut (à changer en production !)
+  // Admin initial : le mot de passe vient de l'environnement, jamais du dépôt.
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD
   const adminExists = await prisma.user.findUnique({ where: { pseudo: 'admin' } })
-  if (!adminExists) {
-    const hash = await bcrypt.hash('critiquest2025', 12)
+  if (!adminExists && (!adminPassword || adminPassword.length < 12)) {
+    console.log("⚠️  Admin non créé : définis SEED_ADMIN_PASSWORD (12 caractères minimum) dans l'environnement")
+  } else if (!adminExists && adminPassword) {
+    const hash = await bcrypt.hash(adminPassword, 12)
     await prisma.user.create({
       data: {
         pseudo: 'admin',
@@ -54,7 +57,7 @@ async function main() {
         isAdmin: true,
       },
     })
-    console.log('✅ Admin créé (pseudo: admin, mdp: critiquest2025) — CHANGER EN PRODUCTION')
+    console.log('✅ Admin créé (pseudo: admin)')
   }
 
   // Quelques salles d'exemple

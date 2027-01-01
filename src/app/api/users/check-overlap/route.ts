@@ -23,15 +23,22 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Paramètres manquants' }, { status: 400 })
   }
 
-  const conflictingTable = await checkUserOverlaps(
-    userId,
-    new Date(startDatetime),
-    new Date(endDatetime),
-    undefined // pas encore de tableId — la table n'existe pas encore
-  )
+  // Un joueur ne consulte que son propre planning.
+  const targetUserId = Number(userId)
+  if (targetUserId !== session.userId && !session.isAdmin) {
+    return NextResponse.json({ error: 'Non autorisé' }, { status: 403 })
+  }
 
-  return NextResponse.json({
-    hasOverlap: conflictingTable !== null,
-    conflictingTable
-  })
+  const start = new Date(startDatetime)
+  const end = new Date(endDatetime)
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+    return NextResponse.json({ error: 'Paramètres invalides' }, { status: 400 })
+  }
+
+  const conflictingTable = await checkUserOverlaps(targetUserId, start, end, undefined)
+
+  // Le titre et l'horaire d'une tablée ne sortent que pour un admin.
+  return session.isAdmin
+    ? NextResponse.json({ hasOverlap: conflictingTable !== null, conflictingTable })
+    : NextResponse.json({ hasOverlap: conflictingTable !== null })
 }

@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+build/
+
+# Secrets : jamais dans le dépôt.
+.env
+.env*.local
+
+*.tsbuildinfo
+.DS_Store
+npm-debug.log*
+.vercel
+next-env.d.ts

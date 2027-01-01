@@ -18,7 +18,7 @@ npm install
 
 # 2. Configurer l'environnement
 cp .env.example .env.local
-# → Remplir DATABASE_URL, DIRECT_URL, JWT_SECRET, dates de convention
+# → Remplir DATABASE_URL, DIRECT_URL, JWT_SECRET, SEED_ADMIN_PASSWORD, dates de convention
 
 # 3. Appliquer le schéma en base
 npm run db:push
@@ -50,13 +50,11 @@ src/
 └── middleware.ts         — Protection des routes
 ```
 
-## Comptes par défaut (seed)
+## Compte administrateur (seed)
 
-| Pseudo | Mot de passe | Rôle |
-|--------|-------------|------|
-| admin  | critiquest2025 | Admin |
+Le seed crée le compte `admin` seulement quand `SEED_ADMIN_PASSWORD` contient au moins 12 caractères. Sans cette variable, aucun administrateur n'est créé et le seed continue.
 
-⚠️ **Changer le mot de passe admin en production.**
+⚠️ **Définir SEED_ADMIN_PASSWORD dans l'environnement, jamais dans le dépôt.**
 
 ## Reset de mot de passe
 

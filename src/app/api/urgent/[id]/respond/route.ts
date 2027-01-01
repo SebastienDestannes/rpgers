@@ -19,7 +19,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json(result)
   } catch (e) {
     if (e instanceof z.ZodError) return NextResponse.json({ error: 'Données invalides' }, { status: 400 })
-    const msg = e instanceof Error ? e.message : 'Erreur serveur - POST urgent ID respond'
-    return NextResponse.json({ error: msg }, { status: 400 })
+    // Seul ce refus métier est lisible par le joueur. Le reste ne sort pas de l'API.
+    if (e instanceof Error && e.message === 'Alerte introuvable ou déjà répondue') {
+      return NextResponse.json({ error: e.message }, { status: 400 })
+    }
+    console.error(e)
+    return NextResponse.json({ error: 'Erreur serveur - POST urgent ID respond' }, { status: 500 })
   }
 }

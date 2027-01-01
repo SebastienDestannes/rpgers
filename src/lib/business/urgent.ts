@@ -2,7 +2,7 @@
 // Gestion des alertes urgence (place libérée, table urgente).
 
 import prisma from '@/lib/db/prisma'
-import { overlaps } from './registrations'
+import { checkUserOverlaps, overlaps, syncTableStatut } from './registrations'
 
 /**
  * Déclenche une alerte urgence sur une table.
@@ -95,6 +95,8 @@ export async function getUrgentPendingForUser(userId: number) {
 
 /**
  * Réponse d'un joueur à une alerte urgence.
+ * La place libérée est revérifiée : une tablée repartie complète refuse la réponse,
+ * et un créneau déjà occupé par le joueur la refuse aussi.
  */
 export async function respondToUrgent(
   urgentResponseId: number,
@@ -112,18 +114,44 @@ export async function respondToUrgent(
     data: { reponse, respondedAt: new Date() },
   })
 
-  if (reponse === 'yes') {
-    // Inscrit directement en confirmed (bypass des règles habituelles)
-    const existing = await prisma.registration.findUnique({
-      where: { userId_tableId: { userId, tableId: urgentResp.tableId } },
-    })
+  if (reponse === 'no') return { success: true, registered: false }
 
-    if (!existing) {
-      await prisma.registration.create({
-        data: { userId, tableId: urgentResp.tableId, statut: 'confirmed' },
-      })
-    }
+  const table = await prisma.table.findUnique({
+    where: { id: urgentResp.tableId },
+    select: { maxPlayers: true, startDatetime: true, endDatetime: true, statut: true },
+  })
+  if (!table || table.statut === 'canceled' || table.statut === 'finished') {
+    return { success: true, registered: false }
   }
 
-  return { success: true }
+  const existing = await prisma.registration.findUnique({
+    where: { userId_tableId: { userId, tableId: urgentResp.tableId } },
+  })
+  if (existing && existing.statut !== 'canceled') {
+    return { success: true, registered: false }
+  }
+
+  const conflit = await checkUserOverlaps(
+    userId,
+    table.startDatetime,
+    table.endDatetime,
+    urgentResp.tableId
+  )
+  if (conflit) return { success: true, registered: false, conflict: conflit.titre }
+
+  // Le compte et l'écriture ne partagent pas de transaction : la place peut être
+  // reprise entre les deux. Le contrôle reste un garde-fou, pas une réservation.
+  const confirmedCount = await prisma.registration.count({
+    where: { tableId: urgentResp.tableId, statut: 'confirmed' },
+  })
+  if (confirmedCount >= table.maxPlayers) return { success: true, registered: false }
+
+  await prisma.registration.upsert({
+    where: { userId_tableId: { userId, tableId: urgentResp.tableId } },
+    update: { statut: 'confirmed' },
+    create: { userId, tableId: urgentResp.tableId, statut: 'confirmed' },
+  })
+  await syncTableStatut(urgentResp.tableId)
+
+  return { success: true, registered: true }
 }
