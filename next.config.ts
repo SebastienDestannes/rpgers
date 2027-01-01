@@ -4,8 +4,9 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   experimental: {
-    // Origines complètes : Next compare cette liste à l'en-tête Origin, qui porte le schéma.
-    serverActions: { allowedOrigins: ['http://localhost:3000', 'https://rpgers.gobelin-tech.online'] },
+    // Next compare cette liste à l'hôte de l'en-tête Origin, sans schéma : `new URL(origin).host`.
+    // Une valeur avec schéma ne peut donc jamais correspondre.
+    serverActions: { allowedOrigins: ['localhost:3000', 'rpgers.gobelin-tech.online'] },
   },
   async headers() {
     return [
