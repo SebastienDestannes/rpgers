@@ -49,8 +49,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (targetUser.id === table.ownerId) return NextResponse.json({ error: 'Le Joueur est le MJ' }, { status: 403 })
     if (targetUser.isBanned) return NextResponse.json({ error: 'Ce joueur est banni' }, { status: 403 })
     targetUserId = targetUser.id
-  } else {
-    if (session.isBanned) return NextResponse.json({ error: 'Compte suspendu' }, { status: 403 })
   }
 
   const existing = await prisma.registration.findUnique({

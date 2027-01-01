@@ -9,13 +9,13 @@ export interface SessionPayload {
   pseudo: string
   isAdult: boolean
   isAdmin: boolean
-  isBanned: boolean
 }
 
 /**
  * Session de la requête, relue en base à chaque appel.
- * Un bannissement, une rétrogradation ou un changement de mot de passe s'appliquent donc
- * dès la requête suivante, au lieu d'attendre l'expiration du cookie.
+ * Un bannissement ou une rétrogradation s'appliquent donc dès la requête suivante.
+ * Un changement de mot de passe ne révoque pas un jeton déjà émis : il n'existe pas
+ * encore de version de session en base.
  */
 export async function getSession(): Promise<SessionPayload | null> {
   const cookieStore = await cookies()
@@ -31,12 +31,14 @@ export async function getSession(): Promise<SessionPayload | null> {
   })
   if (!user) return null
 
+  // Un compte suspendu n'a plus de session : le bannissement s'applique aussi à un cookie déjà émis.
+  if (user.isBanned) return null
+
   return {
     userId: user.id,
     pseudo: user.pseudo,
     isAdult: user.isAdult,
     isAdmin: user.isAdmin,
-    isBanned: user.isBanned,
   }
 }
 
